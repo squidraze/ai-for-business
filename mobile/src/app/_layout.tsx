@@ -76,6 +76,16 @@ function RootStack() {
           <Stack.Screen name="gmail/compose" options={{ headerShown: false }} />
           <Stack.Screen name="bitrix/index" options={{ headerShown: false }} />
           <Stack.Screen name="bitrix/[entity]/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="sheets/index" options={{ headerShown: false }} />
+          <Stack.Screen name="sheets/[spreadsheetId]" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/index" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/orders/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/customers/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="billz/index" options={{ headerShown: false }} />
+          <Stack.Screen name="billz/client/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="moysklad/index" options={{ headerShown: false }} />
+          <Stack.Screen name="moysklad/orders/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="eskiz/index" options={{ headerShown: false }} />
           <Stack.Screen name="schedules/new" options={{ title: t('schedules.newTitle') }} />
           <Stack.Screen name="schedules/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="schedules/[id]/edit" options={{ title: t('schedules.editTitle') }} />

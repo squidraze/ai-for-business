@@ -1,0 +1,1 @@
+export { SalesTotalsCard } from './SalesTotalsCard';
