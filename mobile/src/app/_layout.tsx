@@ -71,6 +71,9 @@ function RootStack() {
           <Stack.Screen name="telegram/connect" options={{ headerShown: false }} />
           <Stack.Screen name="telegram/index" options={{ headerShown: false }} />
           <Stack.Screen name="telegram/[chatId]" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/connect" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/index" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/[chatId]" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/index" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/[threadId]" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/compose" options={{ headerShown: false }} />

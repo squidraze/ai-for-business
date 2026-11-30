@@ -122,7 +122,23 @@
     "retailcrm_invalid_request": "RetailCRM so‘rovni rad etdi",
     "retailcrm_invalid_url": "Manzilni tekshiring: u https://yourshop.retailcrm.ru ko‘rinishida bo‘lishi kerak",
     "retailcrm_invalid_key": "RetailCRM API kalitini qabul qilmadi. Tekshirib, qayta urinib ko‘ring",
-    "retailcrm_missing_scopes": "API kalitida buyurtmalarga ruxsat yo‘q. Uni RetailCRM sozlamalarida yoqing"
+    "retailcrm_missing_scopes": "API kalitida buyurtmalarga ruxsat yo‘q. Uni RetailCRM sozlamalarida yoqing",
+    "telegram_bot_not_configured": "Telegram bot hali serverda sozlanmagan.",
+    "telegram_bot_not_connected": "Telegram bot ulanmagan",
+    "telegram_bot_chat_not_found": "Chat topilmadi. Bot faqat yangi xabarli chatlarni ko‘radi.",
+    "telegram_bot_rate_limited": "Telegramga so‘rovlar juda ko‘p, birozdan keyin urinib ko‘ring",
+    "telegram_bot_unavailable": "Telegram javob bermayapti, qayta urinib ko‘ring",
+    "telegram_bot_empty_message": "Xabar bo‘sh",
+    "telegram_bot_reply_window_closed": "Telegram endi botga bu chatda javob berishga ruxsat bermaydi. Mijoz yana yozganda javob berish mumkin.",
+    "telegram_bot_no_reply_right": "Botda javob berish huquqi yo‘q. Telegram → Sozlamalar → Telegram Business → Chatbotlar bo‘limida ruxsat bering.",
+    "telegram_rate_limited": "Telegramga so‘rovlar juda ko‘p, birozdan keyin urinib ko‘ring",
+    "telegram_spam_limited": "Telegram bu akkauntdan xabar yuborishni vaqtincha cheklab qo‘ydi",
+    "telegram_account_frozen": "Telegram bu akkauntni muzlatib qo‘ydi. Tafsilotlar Telegram ilovasida.",
+    "telegram_first_contact_blocked": "Akkauntingiz xavfsizligi uchun yordamchi faqat sizga birinchi bo‘lib yozganlarga javob beradi",
+    "telegram_send_throttled": "Juda tez yuborilmoqda. Biroz kutib, qayta urinib ko‘ring.",
+    "telegram_send_limit_reached": "Bu akkaunt uchun kunlik yuborish limiti tugadi. Ertaga urinib ko‘ring.",
+    "telegram_duplicate_text_limited": "Bir xil matn juda ko‘p chatga yuborildi. Xabarni o‘zgartirib, qayta urinib ko‘ring.",
+    "telegram_code_rate_limited": "Kirish kodi juda ko‘p so‘raldi. Keyinroq urinib ko‘ring."
   },
   "validation": {
     "required": "Bu maydonni to‘ldiring.",
@@ -330,10 +346,11 @@
       "sticker": "Stiker"
     },
     "card": {
-      "description": "Xabarlarni o‘qish va yuborish uchun Telegram akkauntingizga kiring.",
+      "description": "Tajribali foydalanuvchilar uchun: tarix va guruhlarni ko‘rish uchun Telegram akkauntingizga kiring. Telegram uchinchi tomon ilovalari orqali ulangan akkauntlarni cheklashi mumkin.",
       "account": "Telegram akkaunti",
       "open": "Chatlarni ochish",
-      "connect": "Telegramni ulash"
+      "connect": "Telegramni ulash",
+      "title": "{{name}} (to‘liq akkaunt)"
     },
     "connect": {
       "title": "Telegramni ulash",
@@ -349,9 +366,80 @@
       "passwordTitle": "Ikki bosqichli tekshiruv",
       "passwordText": "Akkauntingiz qo‘shimcha parol bilan himoyalangan.",
       "passwordPlaceholder": "Bulutli parol",
-      "confirm": "Tasdiqlash"
+      "confirm": "Tasdiqlash",
+      "warningTitle": "Akkauntingiz cheklanishi mumkin",
+      "warningText": "Telegram uchinchi tomon ilovalari orqali ulangan akkauntlarni kuzatadi va ularni cheklashi yoki bloklashi mumkin. Buning o‘rniga Business botni tavsiya qilamiz. Faqat xabarlar tarixi yoki guruhlar kerak bo‘lsa davom eting.",
+      "useBot": "Business botni ulash"
     },
     "messageTooLong": "Xabar juda uzun: {{length}} / {{max}} belgi"
+  },
+  "telegramBot": {
+    "noChats": "Hozircha xabarlar yo‘q",
+    "noChatsText": "Bot ulanganidan keyin kelgan xabarlarni ko‘radi.",
+    "noMatch": "“{{query}}” bo‘yicha chatlar topilmadi.",
+    "noMessages": "Hozircha xabarlar yo‘q",
+    "searchPlaceholder": "Chatlarni qidirish",
+    "unnamed": "Nomsiz",
+    "you": "Siz: ",
+    "mediaPreview": "Media",
+    "chatFallback": "Chat",
+    "messagePlaceholder": "Xabar",
+    "notSent": "Yuborilmadi",
+    "edited": "tahrirlangan",
+    "replyClosed": "Javob oynasi yopilgan",
+    "replyClosedText": "Telegram botga mijozning oxirgi xabaridan keyin faqat ma’lum vaqt javob berishga ruxsat beradi. Mijoz yana yozganda javob berish mumkin.",
+    "noReplyRightTitle": "Bot javob bera olmaydi",
+    "noReplyRightText": "Telegram → Sozlamalar → Telegram Business → Chatbotlar bo‘limida botga javob berishga ruxsat bering.",
+    "media": {
+      "photo": "Rasm",
+      "video": "Video",
+      "video_note": "Video xabar",
+      "animation": "GIF",
+      "document": "Fayl",
+      "audio": "Audio",
+      "voice": "Ovozli xabar",
+      "sticker": "Stiker",
+      "contact": "Kontakt",
+      "location": "Joylashuv",
+      "other": "Ilova"
+    },
+    "card": {
+      "description": "Rasmiy Business botimizni ulang: yordamchi mijozlar bilan chatlarni o‘qiydi va javoblar tayyorlaydi.",
+      "account": "Telegram akkaunti",
+      "viaBot": "Business bot orqali",
+      "open": "Chatlarni ochish",
+      "connect": "Telegramni ulash",
+      "recommended": "Tavsiya etiladi · bloklanish xavfisiz, Premium kerak emas"
+    },
+    "connect": {
+      "title": "Telegramni ulash",
+      "introTitle": "Business botimiz orqali ulash",
+      "introText": "Telegram ilovasida bir daqiqa vaqt oladi. Akkauntingiz xavfsiz qoladi.",
+      "stepsTitle": "Qanday ulash kerak",
+      "step1": "Telegramda botimizni oching va «Start» tugmasini bosing.",
+      "step2": "Telegramda Sozlamalar → Telegram Business → Chatbotlar bo‘limiga o‘ting.",
+      "step3": "{{bot}} ni qo‘shing va unga xabarlarga javob berishga ruxsat bering.",
+      "ourBot": "botimiz",
+      "openTelegram": "Telegramni ochish",
+      "waiting": "Telegramdan javob kutilmoqda…",
+      "checkAgain": "Qayta tekshirish",
+      "noLink": "Botga havola olinmadi. Qayta urinib ko‘ring.",
+      "linkedTitle": "Endi botni Telegram Business sozlamalarida qo‘shing",
+      "linkedText": "Telegramda: Sozlamalar → Telegram Business → Chatbotlar → {{bot}} ni qo‘shing va javob berishga ruxsat bering.",
+      "disabledTitle": "Bot o‘chirilgan",
+      "disabledText": "Bot Telegram Business sozlamalarida o‘chirilgan yoki to‘xtatilgan. Xabarlarni olishda davom etish uchun uni qayta qo‘shing.",
+      "connectedTitle": "Telegram ulandi",
+      "connectedAs": "Akkaunt: {{name}}",
+      "noReplyTitle": "Bot hozircha javob bera olmaydi",
+      "noReplyText": "Telegram → Sozlamalar → Telegram Business → Chatbotlar bo‘limida botga xabarlarga javob berishga ruxsat bering.",
+      "notConfiguredTitle": "Hozircha mavjud emas",
+      "notConfiguredText": "Telegram bot hali serverimizda sozlanmagan. Keyinroq urinib ko‘ring.",
+      "factPrivate": "Faqat mijozlar bilan shaxsiy chatlarni ko‘radi — guruh va kanallarsiz.",
+      "factFromNow": "Ulangan paytdan boshlab xabarlarni ko‘radi, eski tarixsiz.",
+      "factApproval": "Sizning tasdig‘ingizsiz hech narsa yuborilmaydi.",
+      "factNoPremium": "Telegram Premium kerak emas.",
+      "fullAccount": "Tarix va guruhlar kerakmi? To‘liq akkauntni ulang"
+    }
   },
   "gmail": {
     "empty": "Kiruvchi xatlar yo‘q",
@@ -369,14 +457,14 @@
     "send": "Yuborish",
     "notSent": "Yuborilmadi",
     "newEmail": {
+      "bcc": "Yashirin nusxa",
       "title": "Yangi xat",
       "to": "Kimga",
       "toPlaceholder": "name@example.com",
       "cc": "Nusxa",
       "subject": "Mavzu",
       "body": "Xabar",
-      "bodyPlaceholder": "Xat matni",
-      "bcc": "Yashirin nusxa"
+      "bodyPlaceholder": "Xat matni"
     },
     "card": {
       "description": "Xatlarni o‘qish, yuborish va ularga javob berish uchun Google akkauntingizni ulang.",

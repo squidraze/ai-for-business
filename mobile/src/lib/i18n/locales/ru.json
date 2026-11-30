@@ -122,7 +122,23 @@
     "retailcrm_invalid_request": "RetailCRM отклонил запрос",
     "retailcrm_invalid_url": "Проверьте адрес: он должен выглядеть как https://yourshop.retailcrm.ru",
     "retailcrm_invalid_key": "RetailCRM не принял ключ API. Проверьте его и попробуйте снова",
-    "retailcrm_missing_scopes": "У ключа API нет доступа к заказам. Разрешите его в настройках RetailCRM"
+    "retailcrm_missing_scopes": "У ключа API нет доступа к заказам. Разрешите его в настройках RetailCRM",
+    "telegram_bot_not_configured": "Telegram-бот ещё не настроен на сервере.",
+    "telegram_bot_not_connected": "Telegram-бот не подключён",
+    "telegram_bot_chat_not_found": "Чат не найден. Бот видит только чаты с новыми сообщениями.",
+    "telegram_bot_rate_limited": "Слишком много запросов к Telegram, попробуйте чуть позже",
+    "telegram_bot_unavailable": "Telegram не отвечает, попробуйте ещё раз",
+    "telegram_bot_empty_message": "Сообщение пустое",
+    "telegram_bot_reply_window_closed": "Telegram больше не разрешает боту отвечать в этом чате. Ответить можно, когда клиент напишет снова.",
+    "telegram_bot_no_reply_right": "У бота нет права отвечать. Разрешите его в Telegram → Настройки → Telegram для бизнеса → Чат-боты.",
+    "telegram_rate_limited": "Слишком много запросов к Telegram, попробуйте чуть позже",
+    "telegram_spam_limited": "Telegram временно ограничил отправку сообщений с этого аккаунта",
+    "telegram_account_frozen": "Telegram заморозил этот аккаунт. Подробности — в приложении Telegram.",
+    "telegram_first_contact_blocked": "Чтобы защитить ваш аккаунт, ассистент отвечает только тем, кто написал вам первым",
+    "telegram_send_throttled": "Слишком частая отправка. Подождите немного и попробуйте снова.",
+    "telegram_send_limit_reached": "Дневной лимит отправки для этого аккаунта исчерпан. Попробуйте завтра.",
+    "telegram_duplicate_text_limited": "Один и тот же текст отправлен в слишком много чатов. Измените сообщение и попробуйте снова.",
+    "telegram_code_rate_limited": "Слишком много запросов кода входа. Попробуйте позже."
   },
   "validation": {
     "required": "Заполните это поле.",
@@ -330,10 +346,11 @@
       "sticker": "Стикер"
     },
     "card": {
-      "description": "Войдите в свой аккаунт Telegram, чтобы читать и отправлять сообщения.",
+      "description": "Для опытных: войдите в аккаунт Telegram, чтобы видеть историю и группы. Telegram может ограничить аккаунт, подключённый через сторонние приложения.",
       "account": "Аккаунт Telegram",
       "open": "Открыть чаты",
-      "connect": "Подключить Telegram"
+      "connect": "Подключить Telegram",
+      "title": "{{name}} (полный аккаунт)"
     },
     "connect": {
       "title": "Подключить Telegram",
@@ -349,9 +366,80 @@
       "passwordTitle": "Двухэтапная проверка",
       "passwordText": "Ваш аккаунт защищён дополнительным паролем.",
       "passwordPlaceholder": "Облачный пароль",
-      "confirm": "Подтвердить"
+      "confirm": "Подтвердить",
+      "warningTitle": "Аккаунт могут ограничить",
+      "warningText": "Telegram следит за аккаунтами, подключёнными через сторонние приложения, и может ограничить или заблокировать их. Рекомендуем вместо этого бизнес-бота. Продолжайте, только если нужны история сообщений или группы.",
+      "useBot": "Подключить бизнес-бота"
     },
     "messageTooLong": "Сообщение слишком длинное: {{length}} из {{max}} символов"
+  },
+  "telegramBot": {
+    "noChats": "Сообщений пока нет",
+    "noChatsText": "Бот видит сообщения, которые пришли после его подключения.",
+    "noMatch": "Нет чатов по запросу «{{query}}».",
+    "noMessages": "Сообщений пока нет",
+    "searchPlaceholder": "Поиск чатов",
+    "unnamed": "Без имени",
+    "you": "Вы: ",
+    "mediaPreview": "Медиа",
+    "chatFallback": "Чат",
+    "messagePlaceholder": "Сообщение",
+    "notSent": "Не отправлено",
+    "edited": "изменено",
+    "replyClosed": "Окно ответа закрыто",
+    "replyClosedText": "Telegram разрешает боту отвечать только какое-то время после последнего сообщения клиента. Ответить можно, когда он напишет снова.",
+    "noReplyRightTitle": "Бот не может отвечать",
+    "noReplyRightText": "Разрешите боту отвечать в Telegram → Настройки → Telegram для бизнеса → Чат-боты.",
+    "media": {
+      "photo": "Фото",
+      "video": "Видео",
+      "video_note": "Видеосообщение",
+      "animation": "GIF",
+      "document": "Файл",
+      "audio": "Аудио",
+      "voice": "Голосовое сообщение",
+      "sticker": "Стикер",
+      "contact": "Контакт",
+      "location": "Геопозиция",
+      "other": "Вложение"
+    },
+    "card": {
+      "description": "Подключите наш официальный бизнес-бот: ассистент читает чаты с клиентами и готовит ответы.",
+      "account": "Аккаунт Telegram",
+      "viaBot": "Через бизнес-бота",
+      "open": "Открыть чаты",
+      "connect": "Подключить Telegram",
+      "recommended": "Рекомендуем · без риска блокировки и без Premium"
+    },
+    "connect": {
+      "title": "Подключить Telegram",
+      "introTitle": "Подключение через наш бизнес-бот",
+      "introText": "Это займёт минуту в приложении Telegram. Ваш аккаунт в безопасности.",
+      "stepsTitle": "Как подключить",
+      "step1": "Откройте нашего бота в Telegram и нажмите «Старт».",
+      "step2": "В Telegram откройте Настройки → Telegram для бизнеса → Чат-боты.",
+      "step3": "Добавьте {{bot}} и разрешите ему отвечать на сообщения.",
+      "ourBot": "нашего бота",
+      "openTelegram": "Открыть Telegram",
+      "waiting": "Ждём ответа от Telegram…",
+      "checkAgain": "Проверить снова",
+      "noLink": "Не удалось получить ссылку на бота. Попробуйте ещё раз.",
+      "linkedTitle": "Теперь добавьте бота в настройках Telegram для бизнеса",
+      "linkedText": "В Telegram: Настройки → Telegram для бизнеса → Чат-боты → добавьте {{bot}} и разрешите ответы.",
+      "disabledTitle": "Бот отключён",
+      "disabledText": "Бот удалён или приостановлен в настройках Telegram для бизнеса. Добавьте его снова, чтобы получать сообщения.",
+      "connectedTitle": "Telegram подключён",
+      "connectedAs": "Аккаунт: {{name}}",
+      "noReplyTitle": "Бот пока не может отвечать",
+      "noReplyText": "В Telegram → Настройки → Telegram для бизнеса → Чат-боты разрешите боту отвечать на сообщения.",
+      "notConfiguredTitle": "Пока недоступно",
+      "notConfiguredText": "Telegram-бот ещё не настроен на нашем сервере. Попробуйте позже.",
+      "factPrivate": "Видит только личные чаты с клиентами — без групп и каналов.",
+      "factFromNow": "Видит сообщения с момента подключения, без старой истории.",
+      "factApproval": "Ничего не отправляется без вашего подтверждения.",
+      "factNoPremium": "Telegram Premium не нужен.",
+      "fullAccount": "Нужны история и группы? Подключите полный аккаунт"
+    }
   },
   "gmail": {
     "empty": "Входящих нет",
@@ -369,14 +457,14 @@
     "send": "Отправить",
     "notSent": "Не отправлено",
     "newEmail": {
+      "bcc": "Скрытая копия",
       "title": "Новое письмо",
       "to": "Кому",
       "toPlaceholder": "name@example.com",
       "cc": "Копия",
       "subject": "Тема",
       "body": "Сообщение",
-      "bodyPlaceholder": "Текст письма",
-      "bcc": "Скрытая копия"
+      "bodyPlaceholder": "Текст письма"
     },
     "card": {
       "description": "Подключите аккаунт Google, чтобы читать письма, отправлять их и отвечать.",

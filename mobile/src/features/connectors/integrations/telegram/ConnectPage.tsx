@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { Bot, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
@@ -17,6 +18,9 @@ import { invalidateConnectors } from '../../connectors.hooks';
 import { telegramApi } from './telegram.api';
 
 type Step = 'phone' | 'code' | 'password';
+
+/** The recommended Business bot connector (navigation only, no code import). */
+const BUSINESS_BOT_CONNECT_ROUTE = '/telegram-bot/connect';
 
 /** Sign in to the user's Telegram account: phone → code → (2FA password). */
 export function TelegramConnectPage() {
@@ -87,6 +91,29 @@ export function TelegramConnectPage() {
 
         {step === 'phone' ? (
           <>
+            <View
+              className="mb-5 rounded-2xl p-4"
+              style={{ backgroundColor: c.warningBg }}
+              accessibilityRole="alert"
+            >
+              <View className="flex-row items-start">
+                <TriangleAlert size={20} color={c.warning} style={{ marginTop: 1 }} />
+                <View className="ml-2.5 flex-1">
+                  <Text className={`text-[15px] font-semibold ${LABEL_TEXT}`}>
+                    {t('telegram.connect.warningTitle')}
+                  </Text>
+                  <Text className={`mt-1 text-sm leading-5 ${LABEL_TEXT}`}>{t('telegram.connect.warningText')}</Text>
+                </View>
+              </View>
+              <PrimaryButton
+                size="md"
+                label={t('telegram.connect.useBot')}
+                icon={Bot}
+                // Back to the bot screen if we came from it, otherwise replace this one.
+                onPress={() => router.dismissTo(BUSINESS_BOT_CONNECT_ROUTE)}
+                className="mt-3"
+              />
+            </View>
             {heading(t('telegram.connect.phoneTitle'), t('telegram.connect.phoneText'))}
             <AppTextInput
               value={phone}

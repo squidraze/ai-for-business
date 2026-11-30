@@ -122,7 +122,23 @@
     "retailcrm_invalid_request": "RetailCRM rejected the request",
     "retailcrm_invalid_url": "Check the address: it should look like https://yourshop.retailcrm.ru",
     "retailcrm_invalid_key": "RetailCRM rejected the API key. Check it and try again",
-    "retailcrm_missing_scopes": "The API key has no access to orders. Allow it in RetailCRM settings"
+    "retailcrm_missing_scopes": "The API key has no access to orders. Allow it in RetailCRM settings",
+    "telegram_bot_not_configured": "The Telegram bot isn't set up on the server yet.",
+    "telegram_bot_not_connected": "The Telegram bot isn't connected",
+    "telegram_bot_chat_not_found": "This chat was not found. The bot only sees chats with new messages.",
+    "telegram_bot_rate_limited": "Too many requests to Telegram, try again in a moment",
+    "telegram_bot_unavailable": "Can't reach Telegram, try again",
+    "telegram_bot_empty_message": "The message is empty",
+    "telegram_bot_reply_window_closed": "Telegram no longer lets the bot reply in this chat. You can reply once the customer writes again.",
+    "telegram_bot_no_reply_right": "The bot has no permission to reply. Allow it in Telegram → Settings → Telegram Business → Chatbots.",
+    "telegram_rate_limited": "Too many requests to Telegram, try again in a moment",
+    "telegram_spam_limited": "Telegram temporarily restricted sending from this account",
+    "telegram_account_frozen": "Telegram has frozen this account. Check the Telegram app for details.",
+    "telegram_first_contact_blocked": "To keep your account safe, the assistant only replies to people who wrote to you first",
+    "telegram_send_throttled": "Sending too fast. Wait a little and try again.",
+    "telegram_send_limit_reached": "The daily sending limit for this account is reached. Try again tomorrow.",
+    "telegram_duplicate_text_limited": "The same text was sent to too many chats. Change the message and try again.",
+    "telegram_code_rate_limited": "Too many login code requests. Try again later."
   },
   "validation": {
     "required": "This field is required.",
@@ -330,10 +346,11 @@
       "sticker": "Sticker"
     },
     "card": {
-      "description": "Sign in with your Telegram account to read and send messages.",
+      "description": "Advanced: sign in with your Telegram account to see history and groups. Telegram may restrict accounts used by third-party apps.",
       "account": "Telegram account",
       "open": "Open chats",
-      "connect": "Connect Telegram"
+      "connect": "Connect Telegram",
+      "title": "{{name}} (full account)"
     },
     "connect": {
       "title": "Connect Telegram",
@@ -349,9 +366,80 @@
       "passwordTitle": "Two-step verification",
       "passwordText": "Your account is protected with an additional password.",
       "passwordPlaceholder": "Cloud password",
-      "confirm": "Confirm"
+      "confirm": "Confirm",
+      "warningTitle": "Your account may be restricted",
+      "warningText": "Telegram watches accounts connected through third-party apps and may limit or block them. We recommend the Business bot instead. Continue only if you need message history or groups.",
+      "useBot": "Connect the Business bot"
     },
     "messageTooLong": "Message is too long: {{length}} of {{max}} characters"
+  },
+  "telegramBot": {
+    "noChats": "No messages yet",
+    "noChatsText": "The bot sees messages that arrive after it was connected.",
+    "noMatch": "No chats match “{{query}}”.",
+    "noMessages": "No messages yet",
+    "searchPlaceholder": "Search chats",
+    "unnamed": "Unnamed",
+    "you": "You: ",
+    "mediaPreview": "Media",
+    "chatFallback": "Chat",
+    "messagePlaceholder": "Message",
+    "notSent": "Not sent",
+    "edited": "edited",
+    "replyClosed": "Reply window closed",
+    "replyClosedText": "Telegram lets the bot reply only for a while after the customer’s last message. You can reply once they write again.",
+    "noReplyRightTitle": "The bot can’t reply",
+    "noReplyRightText": "Allow the bot to reply in Telegram → Settings → Telegram Business → Chatbots.",
+    "media": {
+      "photo": "Photo",
+      "video": "Video",
+      "video_note": "Video message",
+      "animation": "GIF",
+      "document": "File",
+      "audio": "Audio",
+      "voice": "Voice message",
+      "sticker": "Sticker",
+      "contact": "Contact",
+      "location": "Location",
+      "other": "Attachment"
+    },
+    "card": {
+      "description": "Connect our official Business bot: the assistant reads customer chats and drafts replies.",
+      "account": "Telegram account",
+      "viaBot": "Through the Business bot",
+      "open": "Open chats",
+      "connect": "Connect Telegram",
+      "recommended": "Recommended · no ban risk, no Premium needed"
+    },
+    "connect": {
+      "title": "Connect Telegram",
+      "introTitle": "Connect through our Business bot",
+      "introText": "It takes a minute in the Telegram app. Your account stays safe.",
+      "stepsTitle": "How to connect",
+      "step1": "Open our bot in Telegram and press Start.",
+      "step2": "In Telegram, go to Settings → Telegram Business → Chatbots.",
+      "step3": "Add {{bot}} and allow it to reply to messages.",
+      "ourBot": "our bot",
+      "openTelegram": "Open Telegram",
+      "waiting": "Waiting for Telegram…",
+      "checkAgain": "Check again",
+      "noLink": "Couldn’t get the link to the bot. Try again.",
+      "linkedTitle": "Now add the bot in Telegram Business settings",
+      "linkedText": "In Telegram: Settings → Telegram Business → Chatbots → add {{bot}} and allow replies.",
+      "disabledTitle": "The bot is turned off",
+      "disabledText": "The bot was removed or paused in Telegram Business settings. Add it again to keep receiving messages.",
+      "connectedTitle": "Telegram is connected",
+      "connectedAs": "Account: {{name}}",
+      "noReplyTitle": "The bot can’t reply yet",
+      "noReplyText": "In Telegram → Settings → Telegram Business → Chatbots, allow the bot to reply to messages.",
+      "notConfiguredTitle": "Not available yet",
+      "notConfiguredText": "The Telegram bot isn’t set up on our server. Try again later.",
+      "factPrivate": "Sees only private chats with customers — no groups or channels.",
+      "factFromNow": "Sees messages from the moment you connect it, without older history.",
+      "factApproval": "Nothing is sent without your approval.",
+      "factNoPremium": "No Telegram Premium needed.",
+      "fullAccount": "Need history and groups? Connect the full account instead"
+    }
   },
   "gmail": {
     "empty": "Inbox is empty",
@@ -369,14 +457,14 @@
     "send": "Send",
     "notSent": "Not sent",
     "newEmail": {
+      "bcc": "Bcc",
       "title": "New email",
       "to": "To",
       "toPlaceholder": "name@example.com",
       "cc": "Cc",
       "subject": "Subject",
       "body": "Message",
-      "bodyPlaceholder": "Compose email",
-      "bcc": "Bcc"
+      "bodyPlaceholder": "Compose email"
     },
     "card": {
       "description": "Connect your Google account to read, send and reply to email.",
