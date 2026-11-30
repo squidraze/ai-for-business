@@ -20,5 +20,13 @@ module.exports = ({ config }) => {
     android.googleServicesFile = './google-services.json';
   }
 
-  return { ...config, android, plugins };
+  // OTA updates: the channel a locally built release listens to (preview = testers,
+  // production = stores). EAS Build overrides it with the channel from eas.json.
+  const updatesChannel = process.env.APP_UPDATES_CHANNEL?.trim() || 'preview';
+  const updates = {
+    ...(config.updates ?? {}),
+    requestHeaders: { ...(config.updates?.requestHeaders ?? {}), 'expo-channel-name': updatesChannel },
+  };
+
+  return { ...config, android, plugins, updates };
 };
