@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -42,6 +42,8 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9._\-]{16,512}$")
 _ASSORTMENT_TYPES = ("product", "variant", "service", "bundle")
 _COMPANY_TYPES = ("legal", "entrepreneur", "individual", "legalUZ", "entrepreneurUZ", "individualUZ")
+
+_MSK = timezone(timedelta(hours=3))  # API date-times are Moscow time (md/_general.md)
 
 _sems: dict[str, asyncio.Semaphore] = {}
 
@@ -225,6 +227,8 @@ def _moment(value: str | None, end: bool = False) -> str | None:
             d = date.fromisoformat(value)
             return f"{d.isoformat()} {'23:59:59' if end else '00:00:00'}"
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:  # the API reads moments as Moscow time
+            dt = dt.astimezone(_MSK)
         return dt.strftime("%Y-%m-%d %H:%M:%S")
     except ValueError:
         raise _err(400, "invalid_request", f"Bad date {value!r}, expected YYYY-MM-DD")
@@ -257,13 +261,21 @@ def _normalize_token(token: str) -> str:
     return token
 
 
+def _first_row(data: Any) -> dict:
+    rows = data.get("rows") if isinstance(data, dict) else None
+    first = rows[0] if isinstance(rows, list) and rows else None
+    return first if isinstance(first, dict) else {}
+
+
 async def connect(user_id: int, token: str) -> dict:
     token = _normalize_token(token)
     me = await _request(token, "GET", "context/employee", stored=False)
+    if not isinstance(me, dict):
+        raise _err(502, "unavailable", "МойСклад sent an unreadable answer")
     org_name = org_href = currency = None
     try:
         orgs = await _request(token, "GET", "entity/organization", params={"limit": 1}, stored=False)
-        first = ((orgs or {}).get("rows") or [None])[0] or {}
+        first = _first_row(orgs)
         org_name = first.get("name")
         org_href = _meta(first).get("href")
     except IntegrationError as e:  # no right to see legal entities: still usable for reading
@@ -271,7 +283,7 @@ async def connect(user_id: int, token: str) -> dict:
     try:
         cur = await _request(token, "GET", "entity/currency", params={"filter": "default=true", "limit": 1},
                              stored=False)
-        currency = (((cur or {}).get("rows") or [None])[0] or {}).get("isoCode")
+        currency = _first_row(cur).get("isoCode")
     except IntegrationError as e:
         log.info("moysklad: currency not readable: %s", e)
     account = {

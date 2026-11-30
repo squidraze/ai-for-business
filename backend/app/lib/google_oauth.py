@@ -24,6 +24,7 @@ import jwt
 from fastapi.responses import HTMLResponse
 
 from app.config import settings
+from app.lib.http import http_client
 
 log = logging.getLogger("app.google_oauth")
 
@@ -132,7 +133,7 @@ def _token(data: dict) -> dict:
 
 async def _post_token(form: dict) -> httpx.Response:
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as http:
+        async with http_client(TIMEOUT) as http:
             return await http.post(TOKEN_URL, data=form)
     except httpx.HTTPError as e:
         raise GoogleOAuthError("unavailable", "Can't reach Google, try again") from e
@@ -174,7 +175,7 @@ async def refresh(refresh_token: str) -> dict:
 async def revoke(token: str) -> None:
     """Best effort: a failure here must not block disconnecting."""
     try:
-        async with httpx.AsyncClient(timeout=10) as http:
+        async with http_client(10) as http:
             await http.post(REVOKE_URL, data={"token": token})
     except httpx.HTTPError:
         pass
@@ -183,7 +184,7 @@ async def revoke(token: str) -> None:
 async def userinfo_email(access_token: str) -> str | None:
     """The account email (needs the `openid email` scopes); None if Google doesn't answer."""
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as http:
+        async with http_client(TIMEOUT) as http:
             r = await http.get(USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"})
         return r.json().get("email") if r.status_code == 200 else None
     except (httpx.HTTPError, ValueError):

@@ -443,12 +443,18 @@ async def message_status(user_id: int, message_id: str) -> dict:
 # ----------------------------------------------------------------------------- phones & sending
 
 _UZ_MOBILE = re.compile(r"^998\d{9}$")
+_PHONE_CHARS = re.compile(r"^[\d\s()+\-.]*$")
 
 
 def normalize_phone(raw: Any) -> str:
     """'+998 (90) 123-45-67', '90 123 45 67', '998901234567' → '998901234567'; anything else raises."""
-    digits = re.sub(r"\D", "", str(raw or ""))
-    if len(digits) == 9:  # local number without the country code
+    text = str(raw or "").strip()
+    digits = re.sub(r"\D", "", text)
+    if not _PHONE_CHARS.match(text):
+        digits = ""  # letters or other junk: never guess a number out of what is left
+    elif "+" in text:
+        pass  # an explicit international form must already carry 998
+    elif len(digits) == 9:  # local number without the country code
         digits = "998" + digits
     elif len(digits) == 14 and digits.startswith("00998"):
         digits = digits[2:]

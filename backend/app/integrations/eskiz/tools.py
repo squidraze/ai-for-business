@@ -1,5 +1,7 @@
 """AI tools over Eskiz SMS. Reads are free; every send is gated: the user approves it first."""
 
+import re
+
 from app.ai.tools import Tool, fn_schema
 from app.integrations.eskiz import client as eskiz
 from app.integrations.eskiz.client import ID, MAX_BATCH
@@ -71,12 +73,17 @@ def _summarize_send(a: dict) -> tuple[str, str]:
 
 
 def _summarize_batch(a: dict) -> tuple[str, str]:
-    phones = a.get("phones") or []
-    if isinstance(phones, str):
-        phones = [p for p in phones.replace(";", ",").split(",") if p.strip()]
-    if not isinstance(phones, list):
-        phones = [phones]
-    shown = ", ".join(_phone(p) for p in phones[:20])
+    raw = a.get("phones") or []
+    if isinstance(raw, str):
+        raw = re.split(r"[,;\n]+", raw)  # the same split as normalize_phones
+    if not isinstance(raw, list):
+        raw = [raw]
+    # what send_batch will really send to: blanks skipped, duplicates (in any spelling) once
+    phones: list[str] = []
+    for p in raw:
+        if str(p or "").strip() and _phone(p) not in phones:
+            phones.append(_phone(p))
+    shown = ", ".join(phones[:20])
     more = f" and {len(phones) - 20} more" if len(phones) > 20 else ""
     lines = [f"To ({len(phones)}): {shown}{more}", _sender_line(a), "", str(a.get("text") or "")]
     return f"Send an SMS to {len(phones)} numbers via Eskiz", "\n".join(lines)

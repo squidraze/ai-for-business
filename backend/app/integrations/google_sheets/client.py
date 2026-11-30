@@ -187,9 +187,10 @@ async def _access_token(user_id: int, force_refresh: bool = False) -> str:
 def _error_reason(r: httpx.Response) -> str:
     """`error.errors[0].reason` (Drive) or `error.status` (Sheets), lowercase."""
     try:
-        err = (r.json() or {}).get("error") or {}
+        body = r.json()
     except ValueError:
         return ""
+    err = (body.get("error") if isinstance(body, dict) else None) or {}
     if not isinstance(err, dict):
         return str(err).lower()
     errors = err.get("errors") or []
@@ -237,7 +238,15 @@ async def _api(user_id: int, method: str, url: str, *, params: dict | None = Non
                 raise _err(400, "invalid_request", f"{TITLE} rejected the request: {text}")
             if r.status_code >= 400:
                 raise _err(502, "unavailable", f"{TITLE} error: {google_oauth.error_text(r)}")
-            return r.json() if r.content else {}
+            if not r.content:
+                return {}
+            try:
+                data = r.json()
+            except ValueError as e:
+                raise _err(502, "unavailable", f"{TITLE} returned an unreadable response") from e
+            if not isinstance(data, dict):
+                raise _err(502, "unavailable", f"{TITLE} returned an unexpected response")
+            return data
 
 
 # --------------------------------------------------------------------------- connection

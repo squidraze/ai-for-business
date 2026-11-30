@@ -208,6 +208,8 @@ async def _request(base: str, key: str, method: str, path: str, *, params: dict 
             if r.status_code in (429, 503) and attempt < 2:
                 await asyncio.sleep(1.0 + attempt)
                 continue
+            if 300 <= r.status_code < 400:  # never followed, and never an API answer
+                raise _err(400, "invalid_url", f"The address redirects (HTTP {r.status_code}) — enter the system's own address")
             try:
                 body = r.json()
             except ValueError:

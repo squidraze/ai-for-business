@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 import httpx
 from fastapi import APIRouter, Depends
 
+from app.lib.http import http_client as _lib_http_client
+
 if TYPE_CHECKING:  # app.ai.tools imports the registry lazily; avoid a cycle at import time
     from app.ai.tools import Tool
 
@@ -81,8 +83,10 @@ class UserLocks:
 
 
 def http_client(timeout: float) -> httpx.AsyncClient:
-    """An httpx client for a provider API. `timeout` is required: no external call may hang."""
-    return httpx.AsyncClient(timeout=timeout)
+    """An httpx client for a provider API. `timeout` is required: no external call may hang.
+
+    Shares one TLS context across calls (see app.lib.http.ssl_context)."""
+    return _lib_http_client(timeout)
 
 
 def summary_router(integrations: list[Integration]) -> APIRouter:

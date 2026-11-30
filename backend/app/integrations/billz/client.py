@@ -107,8 +107,11 @@ def _error_text(data: dict, r: httpx.Response) -> str:
 
 
 async def _send(method: str, path: str, *, token: str | None = None, params: dict | None = None,
-                json: dict | None = None) -> httpx.Response:
-    """One HTTP call with throttling and backoff on 429 / 5xx. Returns the final response."""
+                json: dict | None = None, retry_5xx: bool = True) -> httpx.Response:
+    """One HTTP call with throttling and backoff on 429 / 5xx. Returns the final response.
+
+    `retry_5xx=False` for calls that must not be sent twice: after a 5xx BILLZ may already
+    have processed the request (a 429 is a refusal before processing, so it is always safe)."""
     clean = {k: v for k, v in (params or {}).items() if v not in (None, "")}
     for attempt in range(3):
         await _throttle()
@@ -122,7 +125,7 @@ async def _send(method: str, path: str, *, token: str | None = None, params: dic
         if r.status_code == 429 and attempt < 2:
             await asyncio.sleep(1.0 * (2**attempt))
             continue
-        if r.status_code >= 500 and attempt < 1:
+        if r.status_code >= 500 and attempt < 1 and retry_5xx:
             await asyncio.sleep(1.0)
             continue
         return r
@@ -220,7 +223,9 @@ async def _login(secret: str) -> dict:
 
 async def _refresh(refresh_token: str) -> dict | None:
     """Rotate the pair. None when the refresh token is unusable (spent, revoked, expired)."""
-    r = await _send("POST", "/v2/auth/refresh", json={"refresh_token": refresh_token})
+    # never resend a one-time token after a 5xx: BILLZ may have rotated the pair already,
+    # and reuse revokes the session. A failed refresh falls back to logging in with the key.
+    r = await _send("POST", "/v2/auth/refresh", json={"refresh_token": refresh_token}, retry_5xx=False)
     data = _body(r)
     if r.status_code < 400:
         pair = data.get("data") if isinstance(data.get("data"), dict) else data

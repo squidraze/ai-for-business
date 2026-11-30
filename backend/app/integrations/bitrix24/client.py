@@ -90,16 +90,24 @@ async def _call_url(base: str, method: str, params: dict | None = None) -> dict:
             try:
                 data = r.json()
             except ValueError:
+                if r.status_code >= 500:
+                    raise _err(502, "unavailable", f"Bitrix24 is unavailable (HTTP {r.status_code})")
                 # not the REST API at all (wrong host, portal gone, a proxy page)
                 raise _err(
                     400, "invalid_webhook", f"The portal answered HTTP {r.status_code}, not Bitrix24 REST — check the webhook address"
                 )
-            err = data.get("error") if isinstance(data, dict) else None
-            if err == "QUERY_LIMIT_EXCEEDED" and attempt < 2:
-                await asyncio.sleep(1.0 + attempt)
-                continue
+            if not isinstance(data, dict):
+                raise _err(400, "invalid_webhook", "The portal did not answer like Bitrix24 REST — check the webhook address")
+            err = data.get("error")
+            if err == "QUERY_LIMIT_EXCEEDED":
+                if attempt < 2:
+                    await asyncio.sleep(1.0 + attempt)
+                    continue
+                break
+            if r.status_code >= 500:
+                raise _err(502, "unavailable", f"Bitrix24 is unavailable (HTTP {r.status_code})")
             if err or r.status_code >= 400:
-                desc = (data.get("error_description") if isinstance(data, dict) else None) or err or r.text[:200]
+                desc = data.get("error_description") or err or r.text[:200]
                 if r.status_code == 401 or err in ("INVALID_CREDENTIALS", "NO_AUTH_FOUND", "expired_token"):
                     raise _err(400, "invalid_webhook", f"Bitrix24 rejected the webhook: {desc}")
                 if err == "insufficient_scope" or r.status_code == 403:
@@ -141,6 +149,8 @@ async def connect(user_id: int, webhook_url: str) -> dict:
     try:
         await _call_url(url, "crm.deal.list", {"select": ["ID"], "start": 0})
     except IntegrationError as e:
+        if e.code in (f"{ID}_unavailable", f"{ID}_rate_limited"):
+            raise
         raise _err(400, "crm_not_allowed", f"Connected, but the CRM is not available — tick the CRM permission on the webhook. ({e})")
     with SessionLocal() as db:
         row = db.scalar(select(BitrixConnection).where(BitrixConnection.user_id == user_id))
@@ -170,9 +180,9 @@ async def _statuses(user_id: int, entity_id: str) -> dict[str, str]:
     if key not in _dict_cache:
         try:
             data = await _call_url(base, "crm.status.list", {"filter": {"ENTITY_ID": entity_id}})
-            _dict_cache[key] = {s["STATUS_ID"]: s["NAME"] for s in data.get("result") or []}
         except IntegrationError:
-            _dict_cache[key] = {}
+            return {}  # not cached: a transient failure must not hide stage names until restart
+        _dict_cache[key] = {s["STATUS_ID"]: s["NAME"] for s in data.get("result") or []}
     return _dict_cache[key]
 
 
@@ -341,6 +351,8 @@ async def get_lead(user_id: int, lead_id: str) -> dict:
 async def add_comment(user_id: int, entity: str, entity_id: str, text: str) -> dict:
     if entity not in ("deal", "lead", "contact", "company"):
         raise _err(400, "invalid_request", "entity must be deal, lead, contact or company")
+    if not str(entity_id).isdigit():
+        raise _err(400, "invalid_request", "entity_id must be a number")
     data = await _call(user_id, "crm.timeline.comment.add",
                        {"fields": {"ENTITY_ID": int(entity_id), "ENTITY_TYPE": entity, "COMMENT": text}})
     return {"id": str(data.get("result"))}

@@ -245,6 +245,8 @@ async def _api(user_id: int, method: str, path: str, *, params: dict | None = No
             if r.status_code == 401:
                 _delete(user_id)
                 raise _not_connected()
+            if r.status_code == 403:
+                raise _err(403, "forbidden", f"Gmail refused access: {_google_error(r)}")
             if r.status_code == 404:
                 raise _err(404, "not_found", "Not found in Gmail")
             if r.status_code == 429:
@@ -397,6 +399,21 @@ def _strip_html(s: str) -> str:
     return s.strip()
 
 
+def _attachments(payload: dict) -> list[dict]:
+    """Files attached to a message (name, type, size) — listed, not downloaded."""
+    out: list[dict] = []
+
+    def walk(p: dict) -> None:
+        if p.get("filename"):
+            out.append({"filename": p["filename"], "mime_type": p.get("mimeType") or "",
+                        "size": (p.get("body") or {}).get("size")})
+        for sub in p.get("parts") or []:
+            walk(sub)
+
+    walk(payload or {})
+    return out
+
+
 def _body_text(payload: dict) -> str:
     plain: list[str] = []
     html: list[str] = []
@@ -434,6 +451,7 @@ async def get_thread(user_id: int, thread_id: str) -> dict:
             "date": _iso_date(m),
             "subject": h.get("subject", ""),
             "body_text": _body_text(m.get("payload") or {}),
+            "attachments": _attachments(m.get("payload") or {}),
             "snippet": html_lib.unescape(m.get("snippet") or ""),
             "unread": "UNREAD" in (m.get("labelIds") or []),
         })
