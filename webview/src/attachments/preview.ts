@@ -94,10 +94,11 @@ export function iconForAttachment(name: string, contentType: string): LucideIcon
   if (mime === 'application/pdf') return FileText;
   if (mime.startsWith('audio/')) return FileAudio;
   if (mime.startsWith('video/')) return FileVideo;
-  if (mime.startsWith('text/')) return FileText;
+  // Before the `text/` family: `text/csv` is a spreadsheet, not prose.
   if (mime.includes('spreadsheet') || mime.includes('excel') || mime === 'text/csv') {
     return FileSpreadsheet;
   }
+  if (mime.startsWith('text/')) return FileText;
   if (mime.includes('presentation') || mime.includes('powerpoint')) return Presentation;
   if (mime.includes('word') || mime.includes('document')) return FileText;
   if (mime.includes('zip') || mime.includes('compressed') || mime.includes('tar')) {
