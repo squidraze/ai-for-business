@@ -59,7 +59,8 @@ export function formatMoney(amount?: number | null, currency?: string | null): s
 }
 
 export function initials(name?: string | null): string {
-  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  // `typeof` guard: a number or object sent by the API must not crash the render.
+  const parts = (typeof name === 'string' ? name : '').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
   const first = parts[0][0] ?? '';
   const second = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '';
@@ -68,7 +69,7 @@ export function initials(name?: string | null): string {
 
 /** "Jane Doe <jane@x.com>" -> "Jane Doe". */
 export function displayFrom(from?: string | null): string {
-  if (!from) return '';
+  if (typeof from !== 'string' || !from) return '';
   const match = /^\s*"?([^"<]*?)"?\s*<[^>]+>\s*$/.exec(from);
   return (match && match[1].trim()) || from.replace(/[<>]/g, '');
 }

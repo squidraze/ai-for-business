@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
 import { errorMessage } from '@/lib/api';
+import { joinParts } from '@/lib/format';
 
 import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
@@ -44,7 +45,7 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
       account={
         connected
           ? {
-              title: account?.company_name || t('billz.card.account'),
+              title: joinParts([account?.company_name]) || t('billz.card.account'),
               lines: [shops !== null ? t('billz.card.shops', { count: shops }) : null],
             }
           : undefined

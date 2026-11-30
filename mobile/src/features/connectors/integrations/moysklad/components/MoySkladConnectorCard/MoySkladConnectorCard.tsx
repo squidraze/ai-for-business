@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
 import { errorMessage } from '@/lib/api';
+import { joinParts } from '@/lib/format';
 
 import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
@@ -43,7 +44,7 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
       account={
         connected
           ? {
-              title: account?.organization || t('moysklad.card.account'),
+              title: joinParts([account?.organization]) || t('moysklad.card.account'),
               lines: [account?.user_name, account?.login],
             }
           : undefined

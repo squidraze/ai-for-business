@@ -7,6 +7,7 @@ import { Alert, Text, View } from 'react-native';
 import { AppTextInput } from '@/components/AppTextInput';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { errorMessage } from '@/lib/api';
+import { joinParts } from '@/lib/format';
 import { INSET_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
 
 import { ConnectedActions, ConnectorCard } from '../../../../components';
@@ -57,7 +58,7 @@ export function RetailcrmConnectorCard({ status }: ConnectorCardProps) {
       account={
         connected
           ? {
-              title: account?.host || t('retailcrm.card.account'),
+              title: joinParts([account?.host]) || t('retailcrm.card.account'),
               lines: [sites.length ? t('retailcrm.card.stores', { stores: sites.join(', ') }) : null],
             }
           : undefined

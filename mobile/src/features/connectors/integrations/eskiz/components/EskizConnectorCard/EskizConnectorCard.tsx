@@ -7,7 +7,7 @@ import { Alert, Text, View } from 'react-native';
 import { AppTextInput } from '@/components/AppTextInput';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { errorMessage } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, joinParts } from '@/lib/format';
 import { INSET_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
 
 import { ConnectedActions, ConnectorCard } from '../../../../components';
@@ -59,7 +59,7 @@ export function EskizConnectorCard({ status }: ConnectorCardProps) {
       description={t('eskiz.card.description')}
       account={
         connected
-          ? { title: account?.email || t('eskiz.card.account'), lines: [account?.name, balance] }
+          ? { title: joinParts([account?.email]) || t('eskiz.card.account'), lines: [account?.name, balance] }
           : undefined
       }
     >

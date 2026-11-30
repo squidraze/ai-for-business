@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
 import { errorMessage } from '@/lib/api';
+import { joinParts } from '@/lib/format';
 
 import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
@@ -42,7 +43,7 @@ export function Bitrix24ConnectorCard({ status }: ConnectorCardProps) {
       description={t('bitrix.card.description')}
       account={
         connected
-          ? { title: account?.portal || t('bitrix.card.account'), lines: [account?.user_name] }
+          ? { title: joinParts([account?.portal]) || t('bitrix.card.account'), lines: [account?.user_name] }
           : undefined
       }
     >
