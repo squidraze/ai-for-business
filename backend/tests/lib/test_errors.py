@@ -171,3 +171,12 @@ async def test_custom_field_code_from_app_validation(api):
     assert r.status_code == 422
     assert d["fields"] == {"email": "invalid_email", "password": "password_too_short", "name": "required"}
     assert d["message"] == errors.FIELD_MESSAGES["invalid_email"]
+
+
+def test_field_named_body_keeps_its_name():
+    from app.lib.errors import _field_name
+
+    assert _field_name({"loc": ("body", "body"), "type": "missing"}) == "body"
+    assert _field_name({"loc": ("query", "query"), "type": "missing"}) == "query"
+    assert _field_name({"loc": ("body", "items", 0, "name"), "type": "missing"}) == "name"
+    assert _field_name({"loc": ("body",), "type": "missing"}) is None
