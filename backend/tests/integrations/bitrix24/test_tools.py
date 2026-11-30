@@ -99,7 +99,7 @@ async def test_get_deal_tool_not_found_and_missing_arg(connected, portal):
     out = await run(connected, "bitrix_get_deal", {"deal_id": "9"})
     assert out.startswith("Error: bitrix_get_deal failed") and "not found" in out
     out = await run(connected, "bitrix_get_deal", {})
-    assert out == "Error: missing required argument 'deal_id'."
+    assert out.startswith("Error: invalid arguments for bitrix_get_deal: deal_id: This field is required")
 
 
 async def test_list_leads_tool(connected, portal):
@@ -183,7 +183,7 @@ async def test_update_deal_payload(connected, portal):
 
 async def test_update_deal_nothing_to_update(connected, portal):
     out = await run(connected, "bitrix_update_deal", {"deal_id": "42"})
-    assert out.startswith("Error: bitrix_update_deal failed: Nothing to update")
+    assert out.startswith("Error: invalid arguments for bitrix_update_deal: Nothing to update")
     assert portal.calls == []
 
 
@@ -193,9 +193,9 @@ async def test_add_comment_tool(connected, portal):
     assert out == {"id": "3"}
     assert portal.body("crm.timeline.comment.add") == {"fields": {"ENTITY_ID": 9, "ENTITY_TYPE": "company", "COMMENT": "Hi"}}
     out = await run(connected, "bitrix_add_comment", {"entity": "invoice", "entity_id": "9", "text": "Hi"})
-    assert out.startswith("Error: bitrix_add_comment failed: entity must be")
+    assert out.startswith("Error: invalid arguments for bitrix_add_comment: entity: Input should be 'deal'")
     out = await run(connected, "bitrix_add_comment", {"entity": "deal", "entity_id": "nine", "text": "Hi"})
-    assert out.startswith("Error: bitrix_add_comment failed")
+    assert out.startswith("Error: invalid arguments for bitrix_add_comment: entity_id:")
     assert len(portal.calls) == 1
 
 

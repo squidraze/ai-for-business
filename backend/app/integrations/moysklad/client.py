@@ -39,7 +39,7 @@ PAGE = 25
 MAX_RETRY_WAIT = 3.0
 _PARALLEL = 4  # the API allows 5 parallel requests per user; keep one spare for the web app
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9._\-]{16,512}$")
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9._\-]{20,256}$")  # mirrors schemas.check_token
 _ASSORTMENT_TYPES = ("product", "variant", "service", "bundle")
 _COMPANY_TYPES = ("legal", "entrepreneur", "individual", "legalUZ", "entrepreneurUZ", "individualUZ")
 
@@ -541,14 +541,22 @@ async def create_counterparty(user_id: int, name: str, phone: str | None = None,
     if not name:
         raise _err(400, "invalid_request", "name is required")
     body: dict = {"name": name[:255]}
-    for key, value in (("phone", phone), ("email", email), ("inn", inn), ("actualAddress", address),
-                       ("description", description)):
+    for key, value, limit in (("phone", phone, 255), ("email", email, 255), ("actualAddress", address, 255),
+                              ("description", description, 4096)):
         if value not in (None, ""):
-            body[key] = str(value)
+            body[key] = str(value)[:limit]
     if company_type:
         if company_type not in _COMPANY_TYPES:
             raise _err(400, "invalid_request", f"company_type must be one of {', '.join(_COMPANY_TYPES)}")
         body["companyType"] = company_type
+    if inn not in (None, ""):
+        inn = str(inn)
+        if company_type and company_type.endswith("UZ"):
+            # Uzbek types keep tax ids in mod__requisites__uz: STIR (9 digits) as `inn`, PINFL (14) as `pinfl`;
+            # the top-level `inn` is for RU types only (dictionaries/_counterparty.md, "Реквизиты Узбекистана").
+            body["mod__requisites__uz"] = {"pinfl" if len(inn) == 14 else "inn": inn[:20]}
+        else:
+            body["inn"] = inn[:255]
     c = await _post(user_id, "entity/counterparty", body)
     return {"id": (c or {}).get("id"), "name": (c or {}).get("name"), "url": _meta(c).get("uuidHref")}
 

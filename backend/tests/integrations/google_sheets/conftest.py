@@ -14,6 +14,8 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
 DRIVE_FILES = "https://www.googleapis.com/drive/v3/files"
+# a spreadsheet id in Google's format (the API boundary accepts only [A-Za-z0-9_-]{20,100})
+SID = "1AbCdEfGhIjKlMnOpQrStUvWxYz-0123456789_ab"
 
 
 def store(user_id: int, *, access_token="at-1", refresh_token="rt-1", expires_in=3600, email="owner@gmail.com"):

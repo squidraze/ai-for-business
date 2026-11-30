@@ -1,6 +1,7 @@
 """Fixtures for the Bitrix24 tests: a stored webhook connection, a fake portal, instant backoff."""
 
 import json
+import socket
 
 import httpx
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.integrations.bitrix24 import client as bx
 from app.integrations.bitrix24.models import BitrixConnection
+from app.lib import url_guard
 
 PORTAL = "https://acme.bitrix24.ru"
 WEBHOOK = f"{PORTAL}/rest/7/secrettoken123/"
@@ -33,6 +35,31 @@ def _clear_caches():
     yield
     bx._dict_cache.clear()
     bx._user_cache.clear()
+
+
+# public DNS for the fake portals; anything else is unresolvable unless a test adds it
+DNS: dict[str, list[str]] = {"acme.bitrix24.ru": ["93.184.216.34"], "old.bitrix24.ru": ["93.184.216.35"],
+                             "crm.example.uz": ["93.184.216.36"]}
+
+
+@pytest.fixture(autouse=True)
+def dns(monkeypatch):
+    """Fake resolver behind the SSRF guard. Returns the mapping so a test can point a host elsewhere."""
+    mapping = {k: list(v) for k, v in DNS.items()}
+    lookups: list[str] = []
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        lookups.append(host)
+        if host not in mapping:
+            raise socket.gaierror("not found")
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))
+                for ip in mapping[host]]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    url_guard.forget_host()
+    mapping["_lookups"] = lookups  # type: ignore[assignment]
+    yield mapping
+    url_guard.forget_host()
 
 
 @pytest.fixture

@@ -45,6 +45,7 @@ TEST_TEXTS = ("Это тест от Eskiz", "Bu Eskiz dan test", "This is test f
 MAX_BATCH = 100
 MAX_TEXT = 1000  # our own sanity cap: ~15 SMS parts in Cyrillic
 HISTORY_PAGE = 20  # the API allows page_size 20..200
+MAX_PAGE = 1000  # our cap on the history page number (schemas.PAGE_MAX)
 # Eskiz dates are local Tashkent time (UTC+5, no DST).
 # TODO(verify): the docs show "%Y-%m-%d %H:%M" for start_date / to_date but not the timezone.
 TASHKENT = timezone(timedelta(hours=5))
@@ -61,6 +62,8 @@ register_messages({
     "eskiz_empty_message": "The SMS text is empty",
     "eskiz_message_too_long": f"The SMS text is too long (max {MAX_TEXT} characters)",
     "eskiz_send_failed": "Eskiz refused to send the SMS",
+    "eskiz_unknown_sender": "This sender name is not registered on the Eskiz account",
+    "eskiz_invalid_sms_id": "Expected an Eskiz SMS id (digits) or a request id (UUID)",
 })
 
 
@@ -359,7 +362,7 @@ def _period(days: int | None, start: str | None, end: str | None) -> tuple[str, 
     to_dt = parse(end, True) if end else now
     from_dt = parse(start, False) if start else to_dt - timedelta(days=max(1, min(int(days or 30), 366)))
     if from_dt > to_dt:
-        from_dt, to_dt = to_dt, from_dt
+        raise _err(400, "invalid_request", "The start date must be before the end date")
     return from_dt.strftime("%Y-%m-%d %H:%M"), to_dt.strftime("%Y-%m-%d %H:%M")
 
 
@@ -399,7 +402,7 @@ async def history(
 ) -> dict:
     """Sent SMS for a period, newest first as Eskiz returns them, paged (`next` = next page or null)."""
     start_date, to_date = _period(days, start, end)
-    params: dict[str, Any] = {"page": max(1, int(page or 1))}
+    params: dict[str, Any] = {"page": max(1, min(int(page or 1), MAX_PAGE))}
     if status:
         params["status"] = status  # TODO(verify): the `status` query filter's accepted values aren't documented
     data = await _call(
@@ -433,6 +436,9 @@ async def history(
 
 async def message_status(user_id: int, message_id: str) -> dict:
     """One SMS by its Eskiz id or by the request UUID returned by send (UUIDs: last 30 days)."""
+    message_id = str(message_id or "").strip()
+    if not _SMS_ID.match(message_id):  # it goes into the URL path: nothing like '../' or '?x='
+        raise _err(400, "invalid_sms_id")
     data = await _call(user_id, "GET", f"/message/sms/status_by_id/{message_id}")
     m = (data or {}).get("data") if isinstance(data, dict) else None
     if not isinstance(m, dict) or not m:
@@ -443,6 +449,9 @@ async def message_status(user_id: int, message_id: str) -> dict:
 # ----------------------------------------------------------------------------- phones & sending
 
 _UZ_MOBILE = re.compile(r"^998\d{9}$")
+_SMS_ID = re.compile(r"^(?:[0-9]{1,20}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$")
+_USER_SMS_ID = re.compile(r"^[A-Za-z0-9_-]{1,12}$")  # docs: user_sms_id max 12 characters
+_CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")  # control characters except \n
 _PHONE_CHARS = re.compile(r"^[\d\s()+\-.]*$")
 
 
@@ -490,17 +499,33 @@ def normalize_phones(raw: Any) -> list[str]:
 
 
 def check_text(text: Any) -> str:
-    text = str(text or "").strip()
+    text = str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         raise _err(400, "empty_message")
     if len(text) > MAX_TEXT:
         raise _err(400, "message_too_long")
+    if _CONTROL.search(text):
+        raise _err(400, "invalid_request", "The SMS text contains control characters")
     return text
 
 
 async def _sender(user_id: int, sender: str | None) -> str:
-    if sender and sender.strip():
-        return sender.strip()
+    """The `from` of a send. An explicit sender must be Eskiz's default or one of the account's
+    registered nicks (checked against /nick/me, before anything is sent); none → the first nick."""
+    sender = (sender or "").strip()
+    if sender == DEFAULT_SENDER:
+        return sender
+    if sender:
+        nicks = await list_nicks(user_id)  # provider errors propagate: never send from a guessed name
+        for nick in nicks:
+            if nick == sender or nick.casefold() == sender.casefold():
+                return nick
+        allowed = ", ".join([*nicks[:10], DEFAULT_SENDER])
+        raise IntegrationError(
+            400, f"{ID}_unknown_sender",
+            f"'{sender[:20]}' is not a sender name of this Eskiz account (allowed: {allowed})",
+            field="sender",
+        )
     try:
         nicks = await list_nicks(user_id)
     except IntegrationError:
@@ -537,13 +562,16 @@ async def send_batch(user_id: int, phones: Any, text: str, sender: str | None = 
     numbers = normalize_phones(phones)
     text = check_text(text)
     nick = await _sender(user_id, sender)
-    dispatch_id = int(time.time() * 1000) % 2_000_000_000
+    dispatch_id = int(time.time() * 1000) % 2_000_000_000 or 1
     payload = {
         # user_sms_id: max 12 characters per the docs
         "messages": [{"user_sms_id": f"fb{i}", "to": int(n), "text": text} for i, n in enumerate(numbers)],
         "from": nick,
         "dispatch_id": dispatch_id,
     }
+    # defensive: the ids are ours, but a bad one would make Eskiz drop the whole batch
+    if not all(_USER_SMS_ID.match(m["user_sms_id"]) for m in payload["messages"]) or not 0 < dispatch_id < 2**31:
+        raise _err(400, "invalid_request", "Bad dispatch_id / user_sms_id")  # pragma: no cover
     try:
         data = await _call(user_id, "POST", "/message/sms/send-batch", json=payload)
     except IntegrationError as e:

@@ -105,8 +105,8 @@ async def test_connect_other_login_error_is_invalid_request(authed, user, respx_
 @pytest.mark.parametrize("email, password", [("", "x"), ("   ", "x"), (EMAIL, "")])
 async def test_connect_blank_fields_never_call_eskiz(authed, user, respx_mock, email, password):
     r = await authed.post("/api/v1/connectors/eskiz/connect", json={"email": email, "password": password})
-    assert r.status_code == 400
-    assert error_code(r) == "eskiz_invalid_credentials"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"email" if not email.strip() else "password": "required"}
     assert not respx_mock.calls
     assert stored(user.id) is None
 

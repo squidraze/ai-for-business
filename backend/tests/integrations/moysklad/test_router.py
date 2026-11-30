@@ -98,10 +98,12 @@ async def test_connect_401_is_invalid_token_and_nothing_stored(authed, user, ms_
     assert stored_row(user.id) is None
 
 
-@pytest.mark.parametrize("token", ["", "short", "with spaces inside token"])
-async def test_connect_bad_token_format_makes_no_call(authed, user, respx_mock, token):
+@pytest.mark.parametrize("token,code", [("", "required"), ("short", "moysklad_invalid_token"),
+                                        ("with spaces inside token", "moysklad_invalid_token")])
+async def test_connect_bad_token_format_makes_no_call(authed, user, respx_mock, token, code):
     r = await authed.post(f"{BASE}/connect", json={"token": token})
-    assert_error(r, 400, "moysklad_invalid_token")
+    assert_error(r, 422, "validation_error")
+    assert r.json()["detail"]["fields"] == {"token": code}
     assert not respx_mock.calls
     assert stored_row(user.id) is None
 
@@ -374,7 +376,9 @@ async def test_order_not_found(authed, connected, ms_route):
 
 
 async def test_order_bad_id_makes_no_call(authed, connected, respx_mock):
-    assert_error(await authed.get(f"{BASE}/orders/not-a-uuid"), 400, "moysklad_invalid_request")
+    r = await authed.get(f"{BASE}/orders/not-a-uuid")
+    assert_error(r, 422, "validation_error")
+    assert r.json()["detail"]["fields"] == {"order_id": "moysklad_invalid_id"}
     assert not respx_mock.calls
 
 

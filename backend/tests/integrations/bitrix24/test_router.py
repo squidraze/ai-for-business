@@ -95,8 +95,8 @@ async def test_connect_name_fallbacks_and_reconnect_updates(authed, user, portal
 
 async def test_connect_invalid_url_calls_nothing(authed, user, portal):
     r = await authed.post(f"{BASE}/connect", json={"webhook_url": "https://acme.bitrix24.ru/"})
-    assert r.status_code == 400
-    assert error_code(r) == "bitrix24_invalid_webhook"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"webhook_url": "bitrix24_invalid_webhook"}
     assert portal.calls == []
     assert row(user.id) is None
 
@@ -372,10 +372,10 @@ async def test_add_comment_ok(authed, connected, portal):
         "fields": {"ENTITY_ID": 11, "ENTITY_TYPE": "lead", "COMMENT": "Called back"}}
 
 
-async def test_add_comment_non_numeric_id_is_400(authed, connected, portal):
+async def test_add_comment_non_numeric_id_is_422(authed, connected, portal):
     r = await authed.post(f"{BASE}/deals/abc/comments", json={"text": "x"})
-    assert r.status_code == 400
-    assert error_code(r) == "bitrix24_invalid_request"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"entity_id": "bitrix24_invalid_id"}
     assert portal.calls == []
 
 

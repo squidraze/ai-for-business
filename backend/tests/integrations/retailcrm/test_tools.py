@@ -131,6 +131,10 @@ async def test_list_orders_tool_status_list_and_bad_page(connected, respx_mock):
     mock_statuses(respx_mock)
     text = await ai_tools.execute(connected.id, "retailcrm_list_orders",
                                   {"status": ["new", "complete-group"], "page": "abc", "query": "Ali"})
+    assert text.startswith("Error: invalid arguments") and "page" in text
+    assert not route.called  # a bad page is refused, not silently replaced
+    text = await ai_tools.execute(connected.id, "retailcrm_list_orders",
+                                  {"status": ["new", "complete-group"], "query": "Ali"})
     assert text == ai_tools.EMPTY_RESULT
     p = route.calls.last.request.url.params
     assert p.get_list("filter[extendedStatus][]") == ["new", "complete-group"]
@@ -185,7 +189,7 @@ async def test_search_products_tool(connected, respx_mock):
             "junk"]},
         "junk",
     ])))
-    data = json.loads(await ai_tools.execute(connected.id, "retailcrm_search_products", {"query": " shirt ", "page": 0}))
+    data = json.loads(await ai_tools.execute(connected.id, "retailcrm_search_products", {"query": " shirt ", "page": 1}))
     item = data["items"][0]
     assert item["id"] == "1" and item["quantity"] == 5.0
     assert item["offers"][0] == {"offer_id": "11", "name": "Shirt L", "article": "SH-L", "price": 50000.0,
@@ -201,15 +205,14 @@ async def test_search_products_tool(connected, respx_mock):
 
 
 async def test_create_order_payload_with_single_site(connected, respx_mock):
+    mock_statuses(respx_mock)  # the initial status is checked against the reference
     route = respx_mock.post(f"{BASE}/api/v5/orders/create").mock(
         return_value=httpx.Response(201, json={"success": True, "id": 202, "order": {"id": 202, "number": "202A"}}))
     res = await BY_NAME["retailcrm_create_order"].impl(connected.id, {
         "first_name": "Ali", "phone": "+998901234567", "email": "", "customer_id": "7", "status": "new",
         "customer_comment": "Позвонить", "items": [
             {"offer_id": "11", "quantity": 2, "price": "50000"},
-            {"product_name": "Wrap"},
-            {"quantity": 1},  # neither offer nor name → skipped
-            "junk"]})
+            {"product_name": "Wrap"}]})
     assert res == {"id": "202", "number": "202A", "url": f"{BASE}/orders/202/edit"}
     req = route.calls.last.request
     assert req.headers["content-type"].startswith("application/x-www-form-urlencoded")

@@ -132,11 +132,19 @@ async def test_callback_profile_failure_still_connects(api, authed, user, respx_
 
 
 async def test_callback_google_error_param(api, respx_mock):
-    r = await api.get(f"{BASE}/callback", params={"error": "access_denied<script>"})
+    r = await api.get(f"{BASE}/callback", params={"error": "access_denied"})
     assert r.status_code == 400
     assert "gmail=error" in r.text
-    assert "<script>" not in r.text.split("<script>setTimeout")[0]  # user text is escaped
-    assert "access_denied&lt;script&gt;" in r.text
+    assert "Google returned: access_denied" in r.text
+    assert not respx_mock.calls
+
+
+async def test_callback_odd_error_param_is_not_echoed(api, respx_mock):
+    r = await api.get(f"{BASE}/callback", params={"error": "access_denied<script>"})
+    assert r.status_code == 400
+    assert "<script>" not in r.text.split("<script>setTimeout")[0]
+    assert "access_denied" not in r.text
+    assert "Google returned: unknown_error" in r.text
 
 
 async def test_callback_missing_code(api):
@@ -147,7 +155,7 @@ async def test_callback_missing_code(api):
 
 async def test_callback_bad_state_calls_nothing(api, respx_mock):
     token = respx_mock.post(TOKEN_URL)
-    r = await api.get(f"{BASE}/callback", params={"code": "c", "state": "bad"})
+    r = await api.get(f"{BASE}/callback", params={"code": "c", "state": "bad.state.sig"})
     assert r.status_code == 400
     assert "Invalid OAuth state" in r.text
     assert not token.called

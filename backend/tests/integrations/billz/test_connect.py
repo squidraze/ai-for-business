@@ -7,7 +7,7 @@ import pytest
 
 from app.integrations.billz import client as bz
 from tests.conftest import error_code
-from tests.integrations.billz.conftest import BASE, SECRET, billz_error, get_row, insert_connection, pair, wrapped
+from tests.integrations.billz.conftest import BASE, C1, SECRET, billz_error, get_row, insert_connection, pair, wrapped
 
 pytestmark = pytest.mark.respx(base_url=BASE, assert_all_called=False)
 
@@ -73,12 +73,17 @@ async def test_connect_shop_count_not_int_is_none(authed, user, respx_mock):
     assert r.json()["account"] == {"company_name": "X", "shops_count": None}
 
 
-@pytest.mark.parametrize("key", ["", "   ", "has space inside", "a" * 4097, "tab\tkey"])
-async def test_connect_rejects_bad_key_without_calling_billz(authed, user, respx_mock, key):
+@pytest.mark.parametrize("key,code", [
+    ("", "required"), ("   ", "required"), ("has space inside", "billz_invalid_key"), ("a" * 4097, "too_long"),
+    ("tab	key12345", "control_chars"), ("k3y!x", "too_short"), ("ключ-ключ-ключ", "billz_invalid_key"),
+])
+async def test_connect_rejects_bad_key_without_calling_billz(authed, user, respx_mock, key, code):
     login = respx_mock.post("/v1/auth/login")
     r = await authed.post(f"{URL}/connect", json={"secret_key": key})
-    assert r.status_code == 400
-    assert error_code(r) == "billz_invalid_key"
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert detail["code"] == "validation_error" and detail["fields"] == {"secret_key": code}
+    assert key.strip() == "" or key not in r.text  # the key is never echoed back
     assert not login.called
     assert get_row(user.id) is None
 
@@ -150,10 +155,10 @@ async def test_reconnect_replaces_key_and_tokens(authed, user, respx_mock):
     insert_connection(user.id, secret="old-key", access="old-acc", refresh="old-ref")
     respx_mock.post("/v1/auth/login").mock(return_value=wrapped(pair("new-acc", "new-ref")))
     respx_mock.get("/v1/company").mock(return_value=wrapped({"name": "New", "shops_count": 1}))
-    r = await authed.post(f"{URL}/connect", json={"secret_key": "new-key"})
+    r = await authed.post(f"{URL}/connect", json={"secret_key": "new-key-456"})
     assert r.status_code == 200
     row = get_row(user.id)
-    assert (row.secret_token, row.access_token, row.refresh_token) == ("new-key", "new-acc", "new-ref")
+    assert (row.secret_token, row.access_token, row.refresh_token) == ("new-key-456", "new-acc", "new-ref")
     assert row.account["company_name"] == "New"
 
 
@@ -172,7 +177,7 @@ async def test_disconnect_when_not_connected_is_ok(authed):
     assert r.status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/shops", "/products", "/products?q=x&page=2", "/clients", "/clients/abc",
+@pytest.mark.parametrize("path", ["/shops", "/products", "/products?q=x&page=2", "/clients", f"/clients/{C1}",
                                   "/sales", "/sales?start_date=2026-11-01", "/sales/totals"])
 async def test_every_endpoint_not_connected_is_409(authed, respx_mock, path):
     r = await authed.get(f"{URL}{path}")

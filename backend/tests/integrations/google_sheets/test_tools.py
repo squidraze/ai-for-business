@@ -11,7 +11,7 @@ from app.integrations.google_sheets import client as gs
 from app.integrations.google_sheets import integration
 from app.integrations.google_sheets import tools as st
 
-from .conftest import DRIVE_FILES, SHEETS_API
+from .conftest import DRIVE_FILES, SHEETS_API, SID
 
 TOOLS = {t.name: t for t in integration.tools}
 GATED = {"sheets_append_rows", "sheets_update_range", "sheets_create_spreadsheet"}
@@ -64,13 +64,14 @@ def test_schemas_require_ids():
 def test_append_summary_truncates_rows_and_cells():
     rows = [[f"row{i}", "c" * 100] for i in range(25)]
     title, detail = TOOLS["sheets_append_rows"].describe(
-        {"spreadsheet_id": "sid", "spreadsheet_name": "Orders", "range": "Orders", "rows": rows})
+        {"spreadsheet_id": SID, "spreadsheet_name": "Orders", "range": "Orders", "rows": rows})
     assert title == "Add rows to Google Sheets"
     lines = detail.split("\n")
-    assert lines[0] == "Spreadsheet: Orders (sid)"
+    assert lines[0] == f"Spreadsheet: Orders ({SID})"
     assert lines[1] == "Range: Orders"
-    assert lines[2] == "Rows to add (25):"
-    shown = lines[3:-1]
+    assert lines[2] == "Mode: RAW (stored as given, formulas are not run)"
+    assert lines[3] == "Rows to add (25):"
+    shown = lines[4:-1]
     assert len(shown) == st.SUMMARY_ROWS == 10
     assert shown[0] == "row0 | " + "c" * 39 + "…"
     assert shown[-1].startswith("row9 |")
@@ -84,9 +85,12 @@ def test_summary_line_cap_and_scalar_rows():
     lines = detail.split("\n")
     assert lines[0] == "Spreadsheet: sid"
     assert lines[1] == "Range (overwritten): A1"
-    assert lines[2] == "New values (2 rows):"
-    assert len(lines[3]) == st.SUMMARY_LINE and lines[3].endswith("…")
-    assert lines[4] == "solo"
+    assert lines[2].startswith("Mode: RAW")
+    assert lines[3] == "New values (2 rows):"
+    assert len(lines[4]) == st.SUMMARY_LINE and lines[4].endswith("…")
+    assert lines[5] == "solo"
+    # a short id and a scalar row are refused: the card says so before the user approves
+    assert lines[6].startswith("Invalid request, it will not run:") and "spreadsheet_id" in lines[6]
 
 
 def test_create_summary():
@@ -95,7 +99,8 @@ def test_create_summary():
     assert detail.split("\n") == ["Title: " + "T" * 119 + "…", "Tab: Sheet1"]
     _, detail = TOOLS["sheets_create_spreadsheet"].describe(
         {"title": "Report", "sheet_title": "Week", "rows": [["a", None]]})
-    assert detail.split("\n") == ["Title: Report", "Tab: Week", "Rows (1):", "a | "]
+    assert detail.split("\n") == ["Title: Report", "Tab: Week", "Mode: RAW (stored as given, formulas are not run)",
+                                  "Rows (1):", "a | "]
 
 
 @pytest.mark.parametrize("args", [
@@ -115,8 +120,9 @@ def test_describe_with_non_dict_args_falls_back():
 
 
 def test_empty_rows_summary():
-    _, detail = TOOLS["sheets_append_rows"].describe({"spreadsheet_id": "s", "range": "A", "rows": []})
-    assert detail.endswith("(no rows)")
+    _, detail = TOOLS["sheets_append_rows"].describe({"spreadsheet_id": SID, "range": "A", "rows": []})
+    assert "(no rows)" in detail
+    assert detail.endswith("rows: There are no rows to write")
 
 
 # --------------------------------------------------------------------------- execution (as the runner does it)
@@ -125,9 +131,9 @@ def test_empty_rows_summary():
 async def test_tools_not_connected_text(user):
     for name, args in [
         ("sheets_list_spreadsheets", {}),
-        ("sheets_get_spreadsheet", {"spreadsheet_id": "s"}),
-        ("sheets_read_range", {"spreadsheet_id": "s", "range": "A1"}),
-        ("sheets_append_rows", {"spreadsheet_id": "s", "range": "A1", "rows": [["x"]]}),
+        ("sheets_get_spreadsheet", {"spreadsheet_id": SID}),
+        ("sheets_read_range", {"spreadsheet_id": SID, "range": "A1"}),
+        ("sheets_append_rows", {"spreadsheet_id": SID, "range": "A1", "rows": [["x"]]}),
     ]:
         text = await ai_tools.execute(user.id, name, args)
         assert "Google Sheets is not connected" in text and "Connectors" in text
@@ -152,38 +158,38 @@ async def test_list_tool_returns_items(connected, respx_mock):
 
 
 async def test_get_tool(connected, respx_mock):
-    respx_mock.get(f"{SHEETS_API}/s1").mock(return_value=httpx.Response(200, json={
+    respx_mock.get(f"{SHEETS_API}/{SID}").mock(return_value=httpx.Response(200, json={
         "properties": {"title": "Shop"}, "sheets": [{"properties": {"title": "Sales 2026", "sheetId": 0}}]}))
-    data = json.loads(await ai_tools.execute(connected.id, "sheets_get_spreadsheet", {"spreadsheet_id": "s1"}))
+    data = json.loads(await ai_tools.execute(connected.id, "sheets_get_spreadsheet", {"spreadsheet_id": SID}))
     assert data["title"] == "Shop" and data["sheets"][0]["title"] == "Sales 2026"
 
 
 async def test_read_tool_empty_and_values(connected, respx_mock):
-    respx_mock.get(url__startswith=f"{SHEETS_API}/s1/values/").mock(side_effect=[
+    respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(side_effect=[
         httpx.Response(200, json={"range": "Sheet1!A1:C3"}),
         httpx.Response(200, json={"range": "Sheet1!A1:B2", "values": [["a", "b"], ["c"]]}),
     ])
-    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": "s1", "range": "Sheet1"})
+    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": SID, "range": "Sheet1"})
     assert text == "The range Sheet1!A1:C3 is empty (no values)."
     data = json.loads(await ai_tools.execute(connected.id, "sheets_read_range",
-                                             {"spreadsheet_id": "s1", "range": "Sheet1", "max_rows": 1}))
+                                             {"spreadsheet_id": SID, "range": "Sheet1", "max_rows": 1}))
     assert data["items"] == [["a", "b"]] and data["truncated"] is True
 
 
 async def test_read_tool_missing_arg_and_bad_range(connected, respx_mock):
-    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": "s1"})
-    assert text.startswith("Error: missing required argument")
-    respx_mock.get(url__startswith=f"{SHEETS_API}/s1/values/").mock(return_value=httpx.Response(
+    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": SID})
+    assert text.startswith("Error:") and "range: missing required argument" in text
+    respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(return_value=httpx.Response(
         400, json={"error": {"code": 400, "message": "Unable to parse range: Nope!A1"}}))
-    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": "s1", "range": "Nope!A1"})
+    text = await ai_tools.execute(connected.id, "sheets_read_range", {"spreadsheet_id": SID, "range": "Nope!A1"})
     assert text.startswith("Error:") and "could not understand that range" in text
 
 
 async def test_append_tool_impl_sends_payload(connected, respx_mock):
-    route = respx_mock.post(url__startswith=f"{SHEETS_API}/s1/values/").mock(return_value=httpx.Response(
+    route = respx_mock.post(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(return_value=httpx.Response(
         200, json={"updates": {"updatedRows": 1}}))
     res = await TOOLS["sheets_append_rows"].impl(connected.id, {
-        "spreadsheet_id": "s1", "range": "Orders", "rows": [["a", "1"]], "value_input": "RAW"})
+        "spreadsheet_id": SID, "range": "Orders", "rows": [["a", "1"]], "value_input": "RAW"})
     assert res["updated_rows"] == 1
     req = route.calls.last.request
     assert req.url.params["valueInputOption"] == "RAW" and req.url.params["insertDataOption"] == "INSERT_ROWS"
@@ -191,12 +197,12 @@ async def test_append_tool_impl_sends_payload(connected, respx_mock):
 
 
 async def test_update_tool_impl_sends_payload(connected, respx_mock):
-    route = respx_mock.put(url__startswith=f"{SHEETS_API}/s1/values/").mock(return_value=httpx.Response(
+    route = respx_mock.put(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(return_value=httpx.Response(
         200, json={"updatedCells": 2}))
     res = await TOOLS["sheets_update_range"].impl(connected.id, {
-        "spreadsheet_id": "s1", "range": "Sheet1!B2", "rows": [["x", "y"]]})
+        "spreadsheet_id": SID, "range": "Sheet1!B2", "rows": [["x", "y"]]})
     assert res["updated_cells"] == 2
-    assert route.calls.last.request.url.params["valueInputOption"] == "USER_ENTERED"
+    assert route.calls.last.request.url.params["valueInputOption"] == "RAW"  # default; USER_ENTERED is opt-in
 
 
 async def test_create_tool_impl(connected, respx_mock):
@@ -208,5 +214,5 @@ async def test_create_tool_impl(connected, respx_mock):
 
 async def test_append_tool_empty_rows_text(connected):
     text = await ai_tools.execute(connected.id, "sheets_append_rows",
-                                  {"spreadsheet_id": "s1", "range": "A", "rows": []})
+                                  {"spreadsheet_id": SID, "range": "A", "rows": []})
     assert "There are no rows to write" in text

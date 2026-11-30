@@ -9,7 +9,7 @@ from app.ai import tools as ai_tools
 from app.integrations.billz import client as bz
 from app.integrations.billz import integration
 from app.integrations.billz.tools import TOOLS
-from tests.integrations.billz.conftest import BASE, billz_error
+from tests.integrations.billz.conftest import BASE, C1, S1, S2, billz_error
 
 pytestmark = pytest.mark.respx(base_url=BASE, assert_all_called=False)
 
@@ -103,7 +103,7 @@ def test_create_client_summary():
 
 @pytest.mark.parametrize("name", sorted(NAMES))
 async def test_every_tool_not_connected_gives_explicit_text(user, respx_mock, name):
-    args = {"client_id": "c1", "first_name": "Ali"}
+    args = {"billz_get_client": {"client_id": C1}, "billz_create_client": {"first_name": "Ali"}}.get(name, {})
     out = await ai_tools.execute(user.id, name, args)
     assert out.startswith("Error: BILLZ is not connected")
     assert "Connectors" in out
@@ -202,20 +202,20 @@ async def test_search_clients_tool(connected, respx_mock):
 
 
 async def test_get_client_tool(connected, respx_mock):
-    respx_mock.get("/v1/customer/c1").mock(return_value=httpx.Response(200, json={"id": "c1", "first_name": "Ali"}))
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=httpx.Response(200, json={"id": C1, "first_name": "Ali"}))
     respx_mock.get("/v1/debt").mock(return_value=httpx.Response(200, json={"data": []}))
-    out = as_json(await ai_tools.execute(connected.id, "billz_get_client", {"client_id": "c1"}))
+    out = as_json(await ai_tools.execute(connected.id, "billz_get_client", {"client_id": C1.upper()}))
     assert out["name"] == "Ali" and out["debts"] == []
 
 
 async def test_get_client_tool_missing_arg(connected):
     out = await ai_tools.execute(connected.id, "billz_get_client", {})
-    assert out.startswith("Error: missing required argument")
+    assert out == "Error: invalid arguments for billz_get_client: client_id: This field is required. Fix them and call the tool again."
 
 
 async def test_get_client_tool_not_found(connected, respx_mock):
-    respx_mock.get("/v1/customer/zz").mock(return_value=billz_error(404, "nope"))
-    out = await ai_tools.execute(connected.id, "billz_get_client", {"client_id": "zz"})
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=billz_error(404, "nope"))
+    out = await ai_tools.execute(connected.id, "billz_get_client", {"client_id": C1})
     assert out.startswith("Error: billz_get_client failed: Not found in BILLZ")
 
 
@@ -230,7 +230,7 @@ async def test_list_debts_tool(connected, respx_mock):
 
 async def test_list_debts_tool_bad_status_and_empty(connected, respx_mock):
     out = await ai_tools.execute(connected.id, "billz_list_debts", {"status": "whatever"})
-    assert out.startswith("Error:") and "status must be" in out
+    assert out.startswith("Error: invalid arguments for billz_list_debts: status:") and "unpaid" in out
     respx_mock.get("/v1/debt").mock(return_value=httpx.Response(200, json={"data": []}))
     assert await ai_tools.execute(connected.id, "billz_list_debts", {}) == ai_tools.EMPTY_RESULT
 
@@ -246,24 +246,24 @@ async def test_list_sales_tool_with_single_shop_string(connected, respx_mock):
     route = respx_mock.get("/v1/transaction-report-table").mock(
         return_value=httpx.Response(200, json={"rows": [{"order_id": "o1", "order_type": "SALE"}]}))
     out = as_json(await ai_tools.execute(connected.id, "billz_list_sales", {
-        "start_date": "2026-11-01", "end_date": "2026-11-07", "shop_ids": "s1", "order_type": "SALE"}))
+        "start_date": "2026-11-01", "end_date": "2026-11-07", "shop_ids": S1, "order_type": "sale"}))
     assert out["items"][0]["id"] == "o1"
     params = route.calls.last.request.url.params
-    assert params["shop_ids"] == "s1" and params["start_date"] == "2026-11-01" and params["end_date"] == "2026-11-07"
+    assert params["shop_ids"] == S1 and params["order_types"] == "SALE" and params["start_date"] == "2026-11-01" and params["end_date"] == "2026-11-07"
 
 
 async def test_list_sales_tool_bad_date_text(connected):
     out = await ai_tools.execute(connected.id, "billz_list_sales", {"start_date": "tomorrow"})
-    assert out.startswith("Error: billz_list_sales failed: Bad date")
+    assert out == "Error: invalid arguments for billz_list_sales: start_date: Enter a valid date. Fix them and call the tool again."
 
 
 async def test_sales_totals_tool(connected, respx_mock):
     route = respx_mock.get("/v1/transaction-report-totals").mock(return_value=httpx.Response(200, json={
         "total_price": 5}))
     out = as_json(await ai_tools.execute(connected.id, "billz_sales_totals",
-                                         {"shop_ids": ["s1", "s2", None], "start_date": "2026-11-01"}))
+                                         {"shop_ids": [S1, S2, S1], "start_date": "2026-11-01"}))
     assert out["total"] == 5.0 and out["end_date"] == "2026-11-01"
-    assert route.calls.last.request.url.params["shop_ids"] == "s1,s2"
+    assert route.calls.last.request.url.params["shop_ids"] == f"{S1},{S2}"
 
 
 async def test_sales_by_shop_tool(connected, respx_mock):
@@ -273,8 +273,7 @@ async def test_sales_by_shop_tool(connected, respx_mock):
              "unknown": 7},
             "junk"]}))
     out = as_json(await ai_tools.execute(connected.id, "billz_sales_by_shop", {
-        "start_date": "2026-11-01", "end_date": "2026-11-30", "detalization": "fortnight", "currency": "USD",
-        "shop_ids": 5}))
+        "start_date": "2026-11-01", "end_date": "2026-11-30", "detalization": "Day", "currency": "usd"}))
     assert out["detalization"] == "day" and out["total_rows"] == 2
     assert out["items"] == [{"date": "2026-11-01", "shop_name": "Main", "gross_sales": 100, "orders_count": 3}]
     params = route.calls.last.request.url.params
@@ -288,24 +287,24 @@ async def test_sales_by_shop_month(connected, respx_mock):
 
 
 async def test_product_sales_tool_fetches_shops_and_clamps_limit(connected, respx_mock):
-    respx_mock.get("/v1/shop").mock(return_value=httpx.Response(200, json={"shops": [{"id": "s1"}, {"id": "s2"},
+    respx_mock.get("/v1/shop").mock(return_value=httpx.Response(200, json={"shops": [{"id": S1}, {"id": S2},
                                                                                      {"name": "no id"}]}))
     route = respx_mock.get("/v1/product-general-table").mock(return_value=httpx.Response(200, json={
         "products_stats_by_date": [{"product_name": "T-shirt", "product_sku": "", "net_sold_measurement_value": "3",
                                     "net_sales": 300, "net_profit": 100, "left_end_date": 7}, "junk"],
         "products_stats_total": {"net_sales": "300"}}))
-    out = as_json(await ai_tools.execute(connected.id, "billz_product_sales", {"limit": 500}))
+    out = as_json(await ai_tools.execute(connected.id, "billz_product_sales", {"limit": 100}))
     assert out["items"] == [{"product": "T-shirt", "sku": None, "sold": 3.0, "net_sales": 300.0,
                              "net_profit": 100.0, "stock_left": 7.0}]
     assert out["total"] == {"net_sold_measurement_value": None, "net_sales": 300.0, "net_profit": None}
     params = route.calls.last.request.url.params
-    assert params["shop_ids"] == "s1,s2" and params["limit"] == "100" and params["group_without_shops"] == "true"
+    assert params["shop_ids"] == f"{S1},{S2}" and params["limit"] == "100" and params["group_without_shops"] == "true"
 
 
 async def test_product_sales_explicit_shops_and_min_limit(connected, respx_mock):
     shops = respx_mock.get("/v1/shop")
     route = respx_mock.get("/v1/product-general-table").mock(return_value=httpx.Response(200, json={}))
-    res = await bz.product_sales(connected.id, shop_ids=["s9"], limit=0)
+    res = await bz.product_sales(connected.id, shop_ids=[S1], limit=0)
     assert not shops.called and res["items"] == [] and res["total"] == {
         "net_sold_measurement_value": None, "net_sales": None, "net_profit": None}
     assert route.calls.last.request.url.params["limit"] == "1"
@@ -334,8 +333,10 @@ async def test_read_tool_forbidden_text(connected, respx_mock):
       "date_of_birth": "1990-05-05"}),
     ({"first_name": "Malika", "phone_number": "+998 90 111 22 33", "gender": "female"},
      {"first_name": "Malika", "phone_number": "+998901112233", "gender": 2}),
-    ({"first_name": "X", "gender": "other", "last_name": "", "phone_number": ""}, {"first_name": "X"}),
-    ({"first_name": "Y", "gender": "Male"}, {"first_name": "Y"}),
+    ({"first_name": "X", "gender": "", "last_name": "", "phone_number": "", "date_of_birth": None},
+     {"first_name": "X"}),
+    ({"first_name": "Yo", "gender": "Male", "phone_number": "901112233"}, {"first_name": "Yo", "gender": 1,
+                                                                         "phone_number": "+998901112233"}),
 ])
 async def test_create_client_payload(connected, respx_mock, args, expected):
     route = respx_mock.post("/v1/client").mock(return_value=httpx.Response(200, json={"id": "new-1"}))
@@ -349,20 +350,20 @@ async def test_create_client_payload(connected, respx_mock, args, expected):
 async def test_create_client_bad_birthday_is_not_sent(connected, respx_mock):
     route = respx_mock.post("/v1/client")
     out = await ai_tools.execute(connected.id, "billz_create_client", {"first_name": "A", "date_of_birth": "05/05/90"})
-    assert out.startswith("Error:") and "Bad date" in out
+    assert out == "Error: invalid arguments for billz_create_client: date_of_birth: Enter a valid date. Fix them and call the tool again."
     assert not route.called
 
 
 async def test_create_client_missing_first_name(connected, respx_mock):
     route = respx_mock.post("/v1/client")
     out = await ai_tools.execute(connected.id, "billz_create_client", {"last_name": "V"})
-    assert out.startswith("Error: missing required argument")
+    assert out == "Error: invalid arguments for billz_create_client: first_name: This field is required. Fix them and call the tool again."
     assert not route.called
 
 
 async def test_create_client_rejected_by_billz(connected, respx_mock):
     respx_mock.post("/v1/client").mock(return_value=billz_error(400, "phone number already exists"))
-    out = await ai_tools.execute(connected.id, "billz_create_client", {"first_name": "A", "phone_number": "+1"})
+    out = await ai_tools.execute(connected.id, "billz_create_client", {"first_name": "A", "phone_number": "+998901112233"})
     assert out.startswith("Error: billz_create_client failed: BILLZ rejected creating a customer")
     assert "already exists" in out
 

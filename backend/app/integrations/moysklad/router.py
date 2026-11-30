@@ -1,14 +1,21 @@
-"""HTTP endpoints /api/v1/connectors/moysklad/..."""
+"""HTTP endpoints /api/v1/connectors/moysklad/...
 
-from typing import Literal
+Every query/path param is checked by the rules in schemas.py before a provider call (422 with `fields`)."""
 
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BeforeValidator
 
 from app.auth import User, get_current_user
 from app.integrations.moysklad import client as ms
-from app.integrations.moysklad.schemas import MoySkladConnectIn
+from app.integrations.moysklad.schemas import MoySkladConnectIn, check_offset, check_uuid, search_query
 
 router = APIRouter(prefix="/api/v1/connectors", tags=["connectors"])
+
+SearchParam = Annotated[str | None, Query(), BeforeValidator(search_query)]
+OffsetParam = Annotated[int, Query(), BeforeValidator(check_offset)]
+OrderIdParam = Annotated[str, Path(), BeforeValidator(check_uuid)]
 
 
 @router.post("/moysklad/connect")
@@ -23,24 +30,24 @@ async def moysklad_disconnect(user: User = Depends(get_current_user)):
 
 
 @router.get("/moysklad/stock")
-async def moysklad_stock(q: str | None = None, offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
-    return await ms.list_stock(user.id, q=(q or "").strip() or None, offset=offset)
+async def moysklad_stock(q: SearchParam = None, offset: OffsetParam = 0, user: User = Depends(get_current_user)):
+    return await ms.list_stock(user.id, q=q, offset=offset)
 
 
 @router.get("/moysklad/orders")
-async def moysklad_orders(q: str | None = None, offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
-    return await ms.list_orders(user.id, q=(q or "").strip() or None, offset=offset)
+async def moysklad_orders(q: SearchParam = None, offset: OffsetParam = 0, user: User = Depends(get_current_user)):
+    return await ms.list_orders(user.id, q=q, offset=offset)
 
 
 @router.get("/moysklad/orders/{order_id}")
-async def moysklad_order(order_id: str, user: User = Depends(get_current_user)):
+async def moysklad_order(order_id: OrderIdParam, user: User = Depends(get_current_user)):
     return await ms.get_order(user.id, order_id)
 
 
 @router.get("/moysklad/counterparties")
-async def moysklad_counterparties(q: str | None = None, offset: int = Query(0, ge=0),
+async def moysklad_counterparties(q: SearchParam = None, offset: OffsetParam = 0,
                                   user: User = Depends(get_current_user)):
-    return await ms.search_counterparties(user.id, q=(q or "").strip() or None, offset=offset)
+    return await ms.search_counterparties(user.id, q=q, offset=offset)
 
 
 @router.get("/moysklad/dashboard")

@@ -56,7 +56,7 @@ def message(mid: str, *, subject="Hello", sender="Bob <bob@example.com>", to="ow
     hdrs = headers(Subject=subject, From=sender, To=to, **extra_headers)
     p = payload or part("text/plain", "plain body")
     p = {**p, "headers": hdrs + (p.get("headers") or [])}
-    return {"id": mid, "threadId": "t1", "labelIds": list(labels), "snippet": snippet, "internalDate": internal_date,
+    return {"id": mid, "threadId": "a1", "labelIds": list(labels), "snippet": snippet, "internalDate": internal_date,
             "payload": p}
 
 

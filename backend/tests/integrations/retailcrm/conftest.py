@@ -7,10 +7,11 @@ import pytest
 from app.db import SessionLocal
 from app.integrations.retailcrm import client as crm
 from app.integrations.retailcrm.models import RetailcrmConnection
+from app.lib import url_guard
 
 HOST = "shop.retailcrm.ru"
 BASE = f"https://{HOST}"
-KEY = "test-api-key-123"
+KEY = "testApiKey1234567890abcdefXYZ12"  # RetailCRM keys: letters and digits
 
 
 class FakeDNS:
@@ -43,11 +44,11 @@ def dns(monkeypatch) -> FakeDNS:
 
 @pytest.fixture(autouse=True)
 def _clean_caches(monkeypatch):
-    crm._host_ok.clear()
+    url_guard.forget_host()  # the shared SSRF guard's DNS verdict cache
     crm._status_cache.clear()
     crm._limiters.clear()
     yield
-    crm._host_ok.clear()
+    url_guard.forget_host()
     crm._status_cache.clear()
     crm._limiters.clear()
 

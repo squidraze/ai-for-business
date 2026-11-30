@@ -14,7 +14,7 @@ from app.integrations.google_sheets import client as gs
 from app.lib import google_oauth
 from tests.conftest import error_code, make_user
 
-from .conftest import DRIVE_FILES, REVOKE_URL, TOKEN_URL, USERINFO_URL, row, store
+from .conftest import DRIVE_FILES, REVOKE_URL, SID, TOKEN_URL, USERINFO_URL, row, store
 
 BASE = "/api/v1/connectors/google_sheets"
 CALLBACK = f"{BASE}/callback"
@@ -363,7 +363,7 @@ async def test_expired_without_refresh_token_tries_old_token(user):
 async def test_invalid_grant_deletes_row_and_is_not_connected(authed, user, respx_mock):
     store(user.id, expires_in=-10)
     respx_mock.post(TOKEN_URL).mock(return_value=httpx.Response(400, json={"error": "invalid_grant"}))
-    r = await authed.get(f"{BASE}/spreadsheets/abc")
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}")
     assert r.status_code == 409
     assert error_code(r) == "google_sheets_not_connected"
     assert row(user.id) is None

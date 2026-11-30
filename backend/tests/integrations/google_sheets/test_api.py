@@ -9,7 +9,7 @@ import pytest
 from app.integrations.google_sheets import client as gs
 from tests.conftest import error_code
 
-from .conftest import DRIVE_FILES, SHEETS_API
+from .conftest import DRIVE_FILES, SHEETS_API, SID
 
 BASE = "/api/v1/connectors/google_sheets"
 
@@ -37,7 +37,7 @@ def google_error(status: int, message: str, *, reason: str | None = None, gstatu
 
 
 @pytest.mark.parametrize("path", [
-    "/spreadsheets", "/spreadsheets/abc", "/spreadsheets/abc/preview?sheet=Sheet1", "/me",
+    "/spreadsheets", f"/spreadsheets/{SID}", f"/spreadsheets/{SID}/preview?sheet=Sheet1", "/me",
 ])
 async def test_every_endpoint_not_connected_is_409(authed, path):
     r = await authed.get(BASE + path)
@@ -129,8 +129,8 @@ async def test_list_client_clamps_page_size(connected, respx_mock):
 
 
 async def test_get_spreadsheet_shape(authed, connected, respx_mock):
-    route = respx_mock.get(f"{SHEETS_API}/1AbC-_xyz").mock(return_value=httpx.Response(200, json={
-        "spreadsheetId": "1AbC-_xyz",
+    route = respx_mock.get(f"{SHEETS_API}/{SID}").mock(return_value=httpx.Response(200, json={
+        "spreadsheetId": SID,
         "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/x/edit",
         "properties": {"title": "Shop", "timeZone": "Asia/Tashkent"},
         "sheets": [
@@ -139,10 +139,10 @@ async def test_get_spreadsheet_shape(authed, connected, respx_mock):
             {"properties": {"sheetId": 7, "title": "Chart", "index": 1, "sheetType": "OBJECT"}},
         ],
     }))
-    r = await authed.get(f"{BASE}/spreadsheets/1AbC-_xyz")
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["id"] == "1AbC-_xyz" and body["title"] == "Shop" and body["time_zone"] == "Asia/Tashkent"
+    assert body["id"] == SID and body["title"] == "Shop" and body["time_zone"] == "Asia/Tashkent"
     assert body["url"] == "https://docs.google.com/spreadsheets/d/x/edit"
     assert body["sheets"][0] == {"id": 0, "title": "Sales 2026", "index": 0, "type": "GRID",
                                  "row_count": 1000, "column_count": 26}
@@ -158,9 +158,9 @@ async def test_get_spreadsheet_minimal_response(connected, respx_mock):
 
 
 async def test_get_spreadsheet_not_found(authed, connected, respx_mock):
-    respx_mock.get(f"{SHEETS_API}/nope").mock(return_value=google_error(404, "Requested entity was not found.",
+    respx_mock.get(f"{SHEETS_API}/{SID}").mock(return_value=google_error(404, "Requested entity was not found.",
                                                                         gstatus="NOT_FOUND"))
-    r = await authed.get(f"{BASE}/spreadsheets/nope")
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}")
     assert r.status_code == 404
     assert error_code(r) == "google_sheets_not_found"
 
@@ -255,9 +255,9 @@ async def test_range_with_slash_and_hash_is_url_encoded(connected, respx_mock):
 
 
 async def test_preview_endpoint(authed, connected, respx_mock):
-    route = respx_mock.get(url__startswith=f"{SHEETS_API}/sid/values/").mock(
+    route = respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(
         return_value=httpx.Response(200, json={"range": "'Sales 2026'!A1:C3", "values": [["a", "b"], ["c"]]}))
-    r = await authed.get(f"{BASE}/spreadsheets/sid/preview", params={"sheet": "Sales 2026", "rows": 3})
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}/preview", params={"sheet": "Sales 2026", "rows": 3})
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"range", "items", "row_count", "column_count", "truncated"}
@@ -266,9 +266,9 @@ async def test_preview_endpoint(authed, connected, respx_mock):
 
 
 async def test_preview_default_rows_and_apostrophe(authed, connected, respx_mock):
-    route = respx_mock.get(url__startswith=f"{SHEETS_API}/sid/values/").mock(
+    route = respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(
         return_value=httpx.Response(200, json={}))
-    r = await authed.get(f"{BASE}/spreadsheets/sid/preview", params={"sheet": "Jon's"})
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}/preview", params={"sheet": "Jon's"})
     assert r.status_code == 200 and r.json()["items"] == []
     assert values_path(route.calls.last.request) == "'Jon''s'!1:50"
 
@@ -277,14 +277,14 @@ async def test_preview_default_rows_and_apostrophe(authed, connected, respx_mock
     {"sheet": "S", "rows": 0}, {"sheet": "S", "rows": 201}, {"sheet": ""}, {}, {"sheet": "S", "rows": "x"},
 ])
 async def test_preview_param_bounds(authed, connected, params):
-    r = await authed.get(f"{BASE}/spreadsheets/sid/preview", params=params)
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}/preview", params=params)
     assert r.status_code == 422
 
 
 async def test_preview_rows_200_allowed(authed, connected, respx_mock):
-    route = respx_mock.get(url__startswith=f"{SHEETS_API}/sid/values/").mock(
+    route = respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(
         return_value=httpx.Response(200, json={}))
-    r = await authed.get(f"{BASE}/spreadsheets/sid/preview", params={"sheet": "S", "rows": 200})
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}/preview", params={"sheet": "S", "rows": 200})
     assert r.status_code == 200
     assert values_path(route.calls.last.request) == "'S'!1:200"
 
@@ -305,7 +305,7 @@ async def test_append_rows_payload(connected, respx_mock):
     res = await gs.append_rows(connected.id, "sid", "Orders", [["2026-11-30", "Ali", 150000], ["x", None, True]])
     req = route.calls.last.request
     assert req.url.raw_path.decode().split("?")[0].endswith("/values/%27Orders%27:append")
-    assert req.url.params["valueInputOption"] == "USER_ENTERED"
+    assert req.url.params["valueInputOption"] == "RAW"
     assert req.url.params["insertDataOption"] == "INSERT_ROWS"
     assert json.loads(req.content) == {"majorDimension": "ROWS",
                                        "values": [["2026-11-30", "Ali", 150000], ["x", None, True]]}
@@ -315,9 +315,9 @@ async def test_append_rows_payload(connected, respx_mock):
 
 async def test_append_raw_and_scalar_rows_coerced(connected, respx_mock):
     route = respx_mock.post(url__startswith=f"{SHEETS_API}/sid/values/").mock(return_value=httpx.Response(200, json={}))
-    res = await gs.append_rows(connected.id, "sid", "Sheet1!A1", ["solo", {"a": 1}], value_input="raw")
+    res = await gs.append_rows(connected.id, "sid", "Sheet1!A1", ["solo", {"a": 1}], value_input="user_entered")
     req = route.calls.last.request
-    assert req.url.params["valueInputOption"] == "RAW"
+    assert req.url.params["valueInputOption"] == "USER_ENTERED"
     assert json.loads(req.content)["values"] == [["solo"], ["{'a': 1}"]]
     assert res["updated_rows"] is None
 
@@ -348,7 +348,7 @@ async def test_update_range_payload(connected, respx_mock):
     res = await gs.update_range(connected.id, "sid", "Sheet1!B2", [["1", "=SUM(A1:A3)"]], value_input="bogus")
     req = route.calls.last.request
     assert values_path(req) == "Sheet1!B2"
-    assert req.url.params["valueInputOption"] == "USER_ENTERED"
+    assert req.url.params["valueInputOption"] == "RAW"
     assert "insertDataOption" not in req.url.params
     assert json.loads(req.content) == {"majorDimension": "ROWS", "values": [["1", "=SUM(A1:A3)"]]}
     assert res["updated_range"] == "Sheet1!B2:C2" and res["updated_cells"] == 2 and res["status"] == "ok"
@@ -405,8 +405,8 @@ async def test_create_spreadsheet_without_id_is_unavailable(connected, respx_moc
     (httpx.Response(503, text="<html>down</html>"), 502, "unavailable"),
 ])
 async def test_error_mapping(authed, connected, respx_mock, resp, status, code):
-    respx_mock.get(url__startswith=f"{SHEETS_API}/sid/values/").mock(return_value=resp)
-    r = await authed.get(f"{BASE}/spreadsheets/sid/preview", params={"sheet": "S"})
+    respx_mock.get(url__startswith=f"{SHEETS_API}/{SID}/values/").mock(return_value=resp)
+    r = await authed.get(f"{BASE}/spreadsheets/{SID}/preview", params={"sheet": "S"})
     assert r.status_code == status
     assert error_code(r) == f"google_sheets_{code}"
     assert r.status_code != 401

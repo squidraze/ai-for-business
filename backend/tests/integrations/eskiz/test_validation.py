@@ -183,7 +183,6 @@ def test_error_messages_registered():
         (None, "2026-11-01", "2026-11-07", ("2026-11-01 00:00", "2026-11-07 23:59")),
         (None, "2026-11-01 08:30", "2026-11-01 18:15", ("2026-11-01 08:30", "2026-11-01 18:15")),
         (None, "2026-11-01T08:30", "2026-11-02T09:00", ("2026-11-01 08:30", "2026-11-02 09:00")),
-        (None, "2026-11-07", "2026-11-01", ("2026-11-01 23:59", "2026-11-07 00:00")),  # swapped
         (5, None, "2026-11-10", ("2026-11-05 23:59", "2026-11-10 23:59")),
     ],
 )
@@ -200,6 +199,12 @@ def test_period_days_are_clamped():
     f, t = eskiz._period(0, None, "2026-11-30")  # 0 / None → default 30
     span = datetime.strptime(t, "%Y-%m-%d %H:%M") - datetime.strptime(f, "%Y-%m-%d %H:%M")
     assert span.days == 30
+
+
+def test_period_swapped_dates_are_refused():
+    with pytest.raises(IntegrationError) as e:
+        eskiz._period(None, "2026-11-07", "2026-11-01")
+    assert e.value.code == "eskiz_invalid_request"
 
 
 def test_period_bad_date():

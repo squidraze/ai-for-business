@@ -189,8 +189,8 @@ async def test_order_detail_missing_order_key_is_not_found(authed, connected, re
 @pytest.mark.parametrize("bad", ["abc", "1A", "-1"])
 async def test_order_detail_non_numeric_id(authed, connected, respx_mock, bad):
     r = await authed.get(P + f"/orders/{bad}")
-    assert r.status_code == 400
-    assert _code(r) == "retailcrm_invalid_request"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"order_id": "retailcrm_invalid_id"}
     assert len(respx_mock.calls) == 0
 
 
@@ -337,7 +337,7 @@ async def test_add_note_boundaries_in_client(connected, respx_mock):
 
 async def test_add_note_whitespace_only_over_api(authed, connected, respx_mock):
     r = await authed.post(P + "/customers/7/notes", json={"text": "   "})
-    assert r.status_code == 400 and _code(r) == "retailcrm_invalid_request"
+    assert r.status_code == 422 and r.json()["detail"]["fields"] == {"text": "required"}
     assert len(respx_mock.calls) == 0
 
 

@@ -21,6 +21,10 @@ from app.integrations.billz.models import BillzConnection
 
 BASE = bz.BASE_URL
 SECRET = "billz-secret-key-123"
+# BILLZ ids are UUIDs (examples from docs.billz.io).
+C1 = "622c8993-9f82-45ae-a69d-63103d8506d5"
+S1 = "09737a5c-19ee-4eb2-af02-4bdabf8a15e5"
+S2 = "b03661ba-731a-4e50-8f37-d220b89d718e"
 
 
 @pytest.fixture(autouse=True)

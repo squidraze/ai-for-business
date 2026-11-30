@@ -321,10 +321,10 @@ async def test_get_user_updates_account(connected, respx_mock):
 
 
 async def test_message_status(connected, respx_mock):
-    route = respx_mock.get(f"{BASE}/message/sms/status_by_id/c1f0-uuid").mock(
+    route = respx_mock.get(f"{BASE}/message/sms/status_by_id/0b9e5c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f").mock(
         return_value=httpx.Response(200, json={"status": "success", "data": SMS})
     )
-    out = await eskiz.message_status(connected.id, "c1f0-uuid")
+    out = await eskiz.message_status(connected.id, "0b9e5c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f")
     assert route.called
     assert out["status"] == "DELIVERED" and out["cost"] == 150.0
 

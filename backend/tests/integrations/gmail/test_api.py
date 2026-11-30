@@ -31,10 +31,10 @@ def decode_raw(request: httpx.Request):
 @pytest.mark.parametrize("method, path, body", [
     ("get", "/me", None),
     ("get", "/threads", None),
-    ("get", "/threads/t1", None),
+    ("get", "/threads/a1", None),
     ("post", "/send", {"to": "a@b.com", "subject": "s", "body": "b"}),
-    ("post", "/threads/t1/reply", {"body": "hi"}),
-    ("post", "/threads/t1/read", None),
+    ("post", "/threads/a1/reply", {"body": "hi"}),
+    ("post", "/threads/a1/read", None),
 ])
 async def test_not_connected_is_409(authed, respx_mock, method, path, body):
     kwargs = {"json": body} if body is not None else {}
@@ -53,25 +53,25 @@ def thread(tid, *msgs, snippet=""):
 
 async def test_list_threads(authed, connected, gmail_api):
     lst = gmail_api("GET", "/threads").mock(return_value=httpx.Response(200, json={
-        "threads": [{"id": "t1"}, {"id": "t2"}, {"id": "t3"}, {"id": "t4"}], "nextPageToken": "NEXT"}))
-    t1 = thread("t1",
+        "threads": [{"id": "a1"}, {"id": "a2"}, {"id": "a3"}, {"id": "a4"}], "nextPageToken": "NEXT"}))
+    a1 = thread("a1",
                 message("m1", subject="Invoice", sender="Bob <bob@x.com>", labels=["INBOX"]),
                 message("m2", subject="Re: Invoice", sender="Me <owner@gmail.com>", labels=["SENT"],
                         snippet="thanks &lt;3", internal_date="1764493200000"))
-    t2 = thread("t2", message("m3", subject="", labels=["INBOX", "UNREAD"], internal_date=None, Date="Mon, 1 Dec 2025 10:00:00 +0500"))
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=t1))
-    gmail_api("GET", "/threads/t2").mock(return_value=httpx.Response(200, json=t2))
-    gmail_api("GET", "/threads/t3").mock(return_value=httpx.Response(404, json={}))  # vanished: skipped
-    gmail_api("GET", "/threads/t4").mock(return_value=httpx.Response(200, json={"id": "t4", "messages": []}))
+    a2 = thread("a2", message("m3", subject="", labels=["INBOX", "UNREAD"], internal_date=None, Date="Mon, 1 Dec 2025 10:00:00 +0500"))
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=a1))
+    gmail_api("GET", "/threads/a2").mock(return_value=httpx.Response(200, json=a2))
+    gmail_api("GET", "/threads/a3").mock(return_value=httpx.Response(404, json={}))  # vanished: skipped
+    gmail_api("GET", "/threads/a4").mock(return_value=httpx.Response(200, json={"id": "a4", "messages": []}))
 
     r = await authed.get(f"{BASE}/threads", params={"q": "from:bob", "page_token": "P1", "max_results": 5})
     assert r.status_code == 200, r.text
     data = r.json()
     assert data["next_page_token"] == "NEXT"
-    assert [i["id"] for i in data["items"]] == ["t1", "t2"]
+    assert [i["id"] for i in data["items"]] == ["a1", "a2"]
     first, second = data["items"]
     assert set(first) == SUMMARY_KEYS
-    assert first == {"id": "t1", "subject": "Invoice", "from": "Bob <bob@x.com>", "snippet": "thanks <3",
+    assert first == {"id": "a1", "subject": "Invoice", "from": "Bob <bob@x.com>", "snippet": "thanks <3",
                      "date": "2025-11-30T09:00:00+00:00", "unread": False, "message_count": 2}
     assert second["subject"] == "(no subject)"
     assert second["unread"] is True
@@ -83,9 +83,9 @@ async def test_list_threads(authed, connected, gmail_api):
 
 
 async def test_list_threads_only_sent_messages_shows_last_from(connected, gmail_api):
-    gmail_api("GET", "/threads").mock(return_value=httpx.Response(200, json={"threads": [{"id": "t1"}]}))
-    meta = gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=thread(
-        "t1", message("m1", sender="Me <owner@gmail.com>", labels=["SENT"], snippet="", internal_date=None, Date="bad date"),
+    gmail_api("GET", "/threads").mock(return_value=httpx.Response(200, json={"threads": [{"id": "a1"}]}))
+    meta = gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=thread(
+        "a1", message("m1", sender="Me <owner@gmail.com>", labels=["SENT"], snippet="", internal_date=None, Date="bad date"),
         snippet="thread snippet")))
     data = await gm.list_threads(connected.id, label=None)
     assert data["items"][0]["from"] == "Me <owner@gmail.com>"
@@ -117,8 +117,8 @@ async def test_list_threads_clamps_max_results(connected, gmail_api):
 
 
 async def test_list_threads_revoked_mid_way_is_not_connected(connected, gmail_api, respx_mock):
-    gmail_api("GET", "/threads").mock(return_value=httpx.Response(200, json={"threads": [{"id": "t1"}]}))
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(401))
+    gmail_api("GET", "/threads").mock(return_value=httpx.Response(200, json={"threads": [{"id": "a1"}]}))
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(401))
     respx_mock.post(gm.TOKEN_URL).mock(return_value=httpx.Response(400, json={"error": "invalid_grant"}))
     with pytest.raises(gm.NotConnected):
         await gm.list_threads(connected.id)
@@ -136,8 +136,8 @@ async def test_list_threads_revoked_mid_way_is_not_connected(connected, gmail_ap
     (httpx.Response(503, json={"error": {"message": "Unavailable"}}), 502, "gmail_unavailable"),
 ])
 async def test_error_mapping(authed, connected, gmail_api, response, status, code):
-    gmail_api("GET", "/threads/t1").mock(return_value=response)
-    r = await authed.get(f"{BASE}/threads/t1")
+    gmail_api("GET", "/threads/a1").mock(return_value=response)
+    r = await authed.get(f"{BASE}/threads/a1")
     assert r.status_code == status
     assert error_code(r) == code
     assert r.json()["detail"]["message"]
@@ -152,14 +152,14 @@ async def test_network_error_is_unavailable(authed, connected, gmail_api, exc):
 
 
 async def test_empty_success_body(connected, gmail_api):
-    gmail_api("POST", "/threads/t1/modify").mock(return_value=httpx.Response(204))
-    assert await gm._api(connected.id, "POST", "/threads/t1/modify", json={}) == {}
+    gmail_api("POST", "/threads/a1/modify").mock(return_value=httpx.Response(204))
+    assert await gm._api(connected.id, "POST", "/threads/a1/modify", json={}) == {}
 
 
 # ----------------------------------------------------------------------------- read thread / MIME
 
 
-async def read(authed, gmail_api, *msgs, tid="t1"):
+async def read(authed, gmail_api, *msgs, tid="a1"):
     route = gmail_api("GET", f"/threads/{tid}").mock(return_value=httpx.Response(200, json={"id": tid, "messages": list(msgs)}))
     r = await authed.get(f"{BASE}/threads/{tid}")
     assert r.status_code == 200, r.text
@@ -170,7 +170,7 @@ async def read(authed, gmail_api, *msgs, tid="t1"):
 async def test_read_plain(authed, connected, gmail_api):
     data = await read(authed, gmail_api, message("m1", subject="Привет", Cc="c@x.com",
                                                  payload=part("text/plain", "Салом, дунё!\r\nLine 2", charset="UTF-8")))
-    assert data["id"] == "t1" and data["subject"] == "Привет"
+    assert data["id"] == "a1" and data["subject"] == "Привет"
     m = data["messages"][0]
     assert set(m) == MESSAGE_KEYS
     assert m["body_text"] == "Салом, дунё!\r\nLine 2"
@@ -260,14 +260,14 @@ async def test_read_part_without_data_and_no_body(authed, connected, gmail_api):
 
 
 async def test_read_empty_thread(authed, connected, gmail_api):
-    gmail_api("GET", "/threads/t9").mock(return_value=httpx.Response(200, json={}))
-    r = await authed.get(f"{BASE}/threads/t9")
-    assert r.json() == {"id": "t9", "subject": "(no subject)", "messages": []}
+    gmail_api("GET", "/threads/a9").mock(return_value=httpx.Response(200, json={}))
+    r = await authed.get(f"{BASE}/threads/a9")
+    assert r.json() == {"id": "a9", "subject": "(no subject)", "messages": []}
 
 
 async def test_read_thread_404(authed, connected, gmail_api):
-    gmail_api("GET", "/threads/nope").mock(return_value=httpx.Response(404, json={"error": {"code": 404}}))
-    r = await authed.get(f"{BASE}/threads/nope")
+    gmail_api("GET", "/threads/dead").mock(return_value=httpx.Response(404, json={"error": {"code": 404}}))
+    r = await authed.get(f"{BASE}/threads/dead")
     assert r.status_code == 404 and error_code(r) == "gmail_not_found"
 
 
@@ -304,34 +304,42 @@ async def test_send_email_without_cc_and_profile_email(authed, user, gmail_api):
     assert msg["Subject"] == ""
 
 
-@pytest.mark.parametrize("to", ["", "   ", "not-an-address", []])
-async def test_send_requires_recipient(authed, connected, respx_mock, to):
+@pytest.mark.parametrize("to, code", [("", "required"), ("   ", "required"), ([], "required"),
+                                      ("not-an-address", "invalid_email")])
+async def test_send_requires_recipient(authed, connected, respx_mock, to, code):
     r = await authed.post(f"{BASE}/send", json={"to": to, "subject": "s", "body": "b"})
-    assert r.status_code == 400
-    assert error_code(r) == "gmail_recipient_required"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"to": code}
+    assert not respx_mock.calls
+
+
+async def test_client_still_refuses_missing_recipient(connected, respx_mock):
+    with pytest.raises(gm.IntegrationError) as e:
+        await gm.send_email(connected.id, "", "s", "b")
+    assert e.value.code == "gmail_recipient_required"
     assert not respx_mock.calls
 
 
 # ----------------------------------------------------------------------------- reply
 
 
-def meta_thread(*msgs, tid="t1"):
+def meta_thread(*msgs, tid="a1"):
     return {"id": tid, "messages": list(msgs)}
 
 
 async def test_reply_builds_threading_headers(authed, connected, gmail_api):
-    meta = gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=meta_thread(
+    meta = gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=meta_thread(
         message("m1", subject="Заказ 15", sender="Bob <bob@x.com>", Message_ID="<a@x.com>"),
         message("m2", subject="Re: Заказ 15", sender="Bob <bob@x.com>", Reply_To="sales@x.com",
                 Message_ID="<b@x.com>", References="<a@x.com>"),
     )))
-    send = gmail_api("POST", "/messages/send").mock(return_value=httpx.Response(200, json={"id": "r1", "threadId": "t1"}))
-    r = await authed.post(f"{BASE}/threads/t1/reply", json={"body": "Rahmat, buyurtma tayyor."})
-    assert r.status_code == 200 and r.json() == {"id": "r1", "thread_id": "t1"}
+    send = gmail_api("POST", "/messages/send").mock(return_value=httpx.Response(200, json={"id": "r1", "threadId": "a1"}))
+    r = await authed.post(f"{BASE}/threads/a1/reply", json={"body": "Rahmat, buyurtma tayyor."})
+    assert r.status_code == 200 and r.json() == {"id": "r1", "thread_id": "a1"}
     assert meta.calls[0].request.url.params["format"] == "metadata"
     assert "Message-ID" in meta.calls[0].request.url.params.get_list("metadataHeaders")
     body, _, msg = decode_raw(send.calls[0].request)
-    assert body["threadId"] == "t1"
+    assert body["threadId"] == "a1"
     assert msg["To"] == "sales@x.com"  # Reply-To wins over From
     assert msg["From"] == "owner@gmail.com"
     assert str(msg["Subject"]) == "Re: Заказ 15"
@@ -341,10 +349,10 @@ async def test_reply_builds_threading_headers(authed, connected, gmail_api):
 
 
 async def test_reply_subject_not_doubled_and_refs_kept(connected, gmail_api):
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=meta_thread(
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=meta_thread(
         message("m1", subject="RE: price", sender="bob@x.com", Message_ID="<b@x.com>", References="<a@x.com> <b@x.com>"))))
     send = gmail_api("POST", "/messages/send").mock(return_value=httpx.Response(200, json={"id": "r1"}))
-    await gm.reply(connected.id, "t1", "ok")
+    await gm.reply(connected.id, "a1", "ok")
     _, _, msg = decode_raw(send.calls[0].request)
     assert msg["Subject"] == "RE: price"
     assert msg["To"] == "bob@x.com"
@@ -352,10 +360,10 @@ async def test_reply_subject_not_doubled_and_refs_kept(connected, gmail_api):
 
 
 async def test_reply_to_our_own_last_message_goes_to_its_recipient(connected, gmail_api):
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=meta_thread(
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=meta_thread(
         message("m1", subject="", sender="Owner <OWNER@gmail.com>", to="client@x.com", labels=["INBOX"]))))
     send = gmail_api("POST", "/messages/send").mock(return_value=httpx.Response(200, json={"id": "r1"}))
-    await gm.reply(connected.id, "t1", "follow-up")
+    await gm.reply(connected.id, "a1", "follow-up")
     _, _, msg = decode_raw(send.calls[0].request)
     assert msg["To"] == "client@x.com"
     assert msg["Subject"] == "Re:"
@@ -364,33 +372,36 @@ async def test_reply_to_our_own_last_message_goes_to_its_recipient(connected, gm
 
 async def test_reply_sent_label_counts_as_ours(user, gmail_api):
     store(user.id, email=None)
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=meta_thread(
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=meta_thread(
         message("m1", sender="someone@x.com", to="client@x.com", labels=["SENT"]))))
     send = gmail_api("POST", "/messages/send").mock(return_value=httpx.Response(200, json={"id": "r1"}))
-    await gm.reply(user.id, "t1", "hi")
+    await gm.reply(user.id, "a1", "hi")
     _, _, msg = decode_raw(send.calls[0].request)
     assert msg["To"] == "client@x.com"
     assert msg["From"] is None
 
 
 async def test_reply_empty_body(authed, connected, respx_mock):
-    r = await authed.post(f"{BASE}/threads/t1/reply", json={"body": "   "})
-    assert r.status_code == 400
-    assert error_code(r) == "gmail_empty_message"
+    r = await authed.post(f"{BASE}/threads/a1/reply", json={"body": "   "})
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"body": "required"}
     assert not respx_mock.calls
+    with pytest.raises(gm.IntegrationError) as e:  # direct callers still get the client check
+        await gm.reply(connected.id, "a1", "  ")
+    assert e.value.code == "gmail_empty_message"
 
 
 async def test_reply_empty_thread_is_404(authed, connected, gmail_api):
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json={"id": "t1", "messages": []}))
-    r = await authed.post(f"{BASE}/threads/t1/reply", json={"body": "hi"})
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json={"id": "a1", "messages": []}))
+    r = await authed.post(f"{BASE}/threads/a1/reply", json={"body": "hi"})
     assert r.status_code == 404 and error_code(r) == "gmail_not_found"
 
 
 async def test_reply_without_recipient(authed, connected, gmail_api):
     msg = message("m1")
     msg["payload"]["headers"] = [{"name": "Subject", "value": "x"}]
-    gmail_api("GET", "/threads/t1").mock(return_value=httpx.Response(200, json=meta_thread(msg)))
-    r = await authed.post(f"{BASE}/threads/t1/reply", json={"body": "hi"})
+    gmail_api("GET", "/threads/a1").mock(return_value=httpx.Response(200, json=meta_thread(msg)))
+    r = await authed.post(f"{BASE}/threads/a1/reply", json={"body": "hi"})
     assert r.status_code == 400 and error_code(r) == "gmail_invalid_request"
 
 
@@ -398,8 +409,8 @@ async def test_reply_without_recipient(authed, connected, gmail_api):
 
 
 async def test_mark_read(authed, connected, gmail_api):
-    route = gmail_api("POST", "/threads/t1/read".replace("/read", "/modify")).mock(return_value=httpx.Response(200, json={"id": "t1"}))
-    r = await authed.post(f"{BASE}/threads/t1/read")
+    route = gmail_api("POST", "/threads/a1/read".replace("/read", "/modify")).mock(return_value=httpx.Response(200, json={"id": "a1"}))
+    r = await authed.post(f"{BASE}/threads/a1/read")
     assert r.status_code == 200 and r.json() == {"status": "ok"}
     assert json.loads(route.calls[0].request.content) == {"removeLabelIds": ["UNREAD"]}
 

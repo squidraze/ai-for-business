@@ -58,8 +58,14 @@ def test_tool_list_and_gating():
 # ----------------------------------------------------------------------------- read tools
 
 
-@pytest.mark.parametrize("name, args", [(n, {"message_id": "1", "phone": "901234567", "phones": ["901234567"],
-                                            "text": "Hi"}) for n in TOOL])
+VALID_ARGS = {
+    "eskiz_sms_status": {"message_id": "1"},
+    "eskiz_send_sms": {"phone": "901234567", "text": "Hi"},
+    "eskiz_send_batch": {"phones": ["901234567"], "text": "Hi"},
+}
+
+
+@pytest.mark.parametrize("name, args", [(n, VALID_ARGS.get(n, {})) for n in TOOL])
 async def test_every_tool_not_connected(user, respx_mock, name, args):
     out = await execute(user.id, name, args)
     assert out.startswith("Error: Eskiz SMS is not connected")
@@ -115,7 +121,7 @@ async def test_history_tool_empty(connected, respx_mock):
 
 async def test_history_tool_bad_date(connected):
     out = await execute(connected.id, "eskiz_sms_history", {"start_date": "last monday"})
-    assert out.startswith("Error: eskiz_sms_history failed:") and "Bad date" in out
+    assert out.startswith("Error: invalid arguments for eskiz_sms_history:") and "start_date: Bad date" in out
 
 
 async def test_nicks_tool(connected, respx_mock):
@@ -144,20 +150,21 @@ async def test_templates_tool_empty(connected, respx_mock):
 
 
 async def test_status_tool(connected, respx_mock):
-    respx_mock.get(f"{BASE}/message/sms/status_by_id/abc").mock(
+    respx_mock.get(f"{BASE}/message/sms/status_by_id/42").mock(
         return_value=httpx.Response(200, json={"data": SMS})
     )
-    assert json.loads(await execute(connected.id, "eskiz_sms_status", {"message_id": "abc"}))["status"] == "DELIVERED"
+    assert json.loads(await execute(connected.id, "eskiz_sms_status", {"message_id": "42"}))["status"] == "DELIVERED"
 
 
 async def test_status_tool_not_found(connected, respx_mock):
-    respx_mock.get(f"{BASE}/message/sms/status_by_id/abc").mock(return_value=httpx.Response(200, json={"data": {}}))
-    out = await execute(connected.id, "eskiz_sms_status", {"message_id": "abc"})
+    respx_mock.get(f"{BASE}/message/sms/status_by_id/42").mock(return_value=httpx.Response(200, json={"data": {}}))
+    out = await execute(connected.id, "eskiz_sms_status", {"message_id": "42"})
     assert out.startswith("Error: eskiz_sms_status failed:") and "not found" in out
 
 
 async def test_status_tool_missing_arg(connected):
-    assert (await execute(connected.id, "eskiz_sms_status", {})).startswith("Error: missing required argument")
+    out = await execute(connected.id, "eskiz_sms_status", {})
+    assert out.startswith("Error: invalid arguments for eskiz_sms_status: message_id: required")
 
 
 async def test_tool_provider_down_is_text(connected, respx_mock):
@@ -178,6 +185,7 @@ async def test_tool_password_changed_is_not_connected_text(connected, respx_mock
 
 
 async def test_send_tool_impl(connected, respx_mock):
+    respx_mock.get(f"{BASE}/nick/me").mock(return_value=httpx.Response(200, json=["MyShop"]))
     route = respx_mock.post(f"{BASE}/message/sms/send").mock(return_value=httpx.Response(200, json={"id": "r1"}))
     out = json.loads(await execute(connected.id, "eskiz_send_sms",
                                    {"phone": "+998 90 123 45 67", "text": "Salom", "sender": "MyShop"}))
@@ -187,14 +195,14 @@ async def test_send_tool_impl(connected, respx_mock):
 
 async def test_send_tool_refused_text(connected, respx_mock):
     respx_mock.post(f"{BASE}/message/sms/send").mock(return_value=httpx.Response(400, json={"message": "moderation"}))
-    out = await execute(connected.id, "eskiz_send_sms", {"phone": "901234567", "text": "Hi", "sender": "X"})
+    out = await execute(connected.id, "eskiz_send_sms", {"phone": "901234567", "text": "Hi", "sender": "4546"})
     assert out.startswith("Error: eskiz_send_sms failed:")
     assert "approved template" in out and "This is test from Eskiz" in out
 
 
 async def test_send_tool_invalid_phone_text(connected, respx_mock):
     out = await execute(connected.id, "eskiz_send_sms", {"phone": "12345", "text": "Hi"})
-    assert out.startswith("Error: eskiz_send_sms failed:") and "Uzbek mobile" in out
+    assert out.startswith("Error: invalid arguments for eskiz_send_sms:") and "Uzbek mobile" in out
     assert not respx_mock.calls
 
 
@@ -211,7 +219,8 @@ async def test_send_batch_tool_impl(connected, respx_mock):
 
 async def test_send_batch_tool_without_phones(connected, respx_mock):
     out = await execute(connected.id, "eskiz_send_batch", {"text": "Hi"})
-    assert out.startswith("Error: eskiz_send_batch failed:") and "No phone numbers" in out
+    assert out.startswith("Error: invalid arguments for eskiz_send_batch:") and "phones: required" in out
+    assert not respx_mock.calls
 
 
 # ----------------------------------------------------------------------------- approval summaries

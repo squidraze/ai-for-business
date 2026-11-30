@@ -1,13 +1,17 @@
 """HTTP endpoints /api/v1/connectors/google_sheets/... (incl. the OAuth callback page)."""
 
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
+from pydantic import ValidationError
 
 from app.auth import User, get_current_user
 from app.integrations.errors import IntegrationError
 from app.integrations.google_sheets import client as sheets
-from app.integrations.google_sheets.schemas import AccountOut, AuthUrlOut
+from app.integrations.google_sheets.schemas import (
+    AccountOut, AuthUrlOut, CallbackParams, ListQuery, PreviewQuery, SpreadsheetId,
+)
 from app.lib import google_oauth
 
 log = logging.getLogger("integrations.google_sheets")
@@ -31,18 +35,23 @@ def _page(ok: bool, message: str):
 
 
 @router.get("/google_sheets/callback", include_in_schema=False)
-async def sheets_callback(code: str | None = None, state: str | None = None, error: str | None = None):
-    if error:
-        return _page(False, f"Google returned: {error}")
-    if not code or not state:
+async def sheets_callback(request: Request):
+    # A browser lands here, so bad params render the error page (not a 422), and nothing unchecked is echoed.
+    try:
+        params = CallbackParams.model_validate(dict(request.query_params))
+    except ValidationError:
+        return _page(False, "Invalid sign-in response, start again from the app")
+    if params.error:
+        return _page(False, f"Google returned: {params.error}")
+    if not params.code or not params.state:
         return _page(False, "Missing code or state")
     try:
-        await sheets.handle_callback(code, state)
+        await sheets.handle_callback(params.code, params.state)
     except IntegrationError as e:
         return _page(False, str(e))
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("google_sheets callback failed")
-        return _page(False, f"Unexpected error: {e}")
+        return _page(False, "Unexpected error, try again")
     return _page(True, "Google Sheets connected — return to the app.")
 
 
@@ -58,18 +67,21 @@ async def sheets_disconnect(user: User = Depends(get_current_user)):
 
 
 @router.get("/google_sheets/spreadsheets")
-async def sheets_list(q: str | None = None, page_token: str | None = None,
-                      page_size: int = Query(30, ge=1, le=100), user: User = Depends(get_current_user)):
-    return await sheets.list_spreadsheets(user.id, q=q or None, page_token=page_token or None, page_size=page_size)
+async def sheets_list(query: Annotated[ListQuery, Query()], user: User = Depends(get_current_user)):
+    return await sheets.list_spreadsheets(user.id, q=query.q or None, page_token=query.page_token or None,
+                                          page_size=query.page_size)
+
+
+SpreadsheetIdPath = Annotated[SpreadsheetId, Path()]
 
 
 @router.get("/google_sheets/spreadsheets/{spreadsheet_id}")
-async def sheets_get(spreadsheet_id: str, user: User = Depends(get_current_user)):
+async def sheets_get(spreadsheet_id: SpreadsheetIdPath, user: User = Depends(get_current_user)):
     return await sheets.get_spreadsheet(user.id, spreadsheet_id)
 
 
 @router.get("/google_sheets/spreadsheets/{spreadsheet_id}/preview")
-async def sheets_preview(spreadsheet_id: str, sheet: str = Query(..., min_length=1),
-                         rows: int = Query(50, ge=1, le=200), user: User = Depends(get_current_user)):
+async def sheets_preview(spreadsheet_id: SpreadsheetIdPath, query: Annotated[PreviewQuery, Query()],
+                         user: User = Depends(get_current_user)):
     """The first `rows` rows of the tab titled `sheet`: {range, items: [[cell…]…], row_count, column_count}."""
-    return await sheets.preview(user.id, spreadsheet_id, sheet, rows)
+    return await sheets.preview(user.id, spreadsheet_id, query.sheet, query.rows)

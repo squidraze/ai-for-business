@@ -409,7 +409,8 @@ async def test_create_counterparty_payload(connected, ms_route):
         "id": AGENT_ID, "name": "Ali", "meta": {"uuidHref": "https://online.moysklad.ru/app/#company/edit?id=x"}}))
     res = await ms.create_counterparty(connected.id, "  Ali  ", phone="+998901234567", email="",
                                        inn=123456789, company_type="individualUZ", address="Tashkent")
-    assert body_of(route) == {"name": "Ali", "phone": "+998901234567", "inn": "123456789",
+    # Uzbek types keep the tax id in mod__requisites__uz, not in the RU-only top-level `inn`
+    assert body_of(route) == {"name": "Ali", "phone": "+998901234567", "mod__requisites__uz": {"inn": "123456789"},
                               "actualAddress": "Tashkent", "companyType": "individualUZ"}
     assert res == {"id": AGENT_ID, "name": "Ali", "url": "https://online.moysklad.ru/app/#company/edit?id=x"}
 

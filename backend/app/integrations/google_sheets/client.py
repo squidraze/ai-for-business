@@ -316,8 +316,19 @@ def _cell(v: Any) -> str:
     return s if len(s) <= MAX_CELL_CHARS else s[: MAX_CELL_CHARS - 1] + "…"
 
 
+_ID_CHARS = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
+
+
+def _sid(spreadsheet_id: str) -> str:
+    """Defensive check of an id that goes into the URL path (the strict 20..100 rule is in schemas.py)."""
+    sid = str(spreadsheet_id or "").strip()
+    if not _ID_CHARS.match(sid):
+        raise _err(400, "invalid_request", "Invalid spreadsheet id")
+    return sid
+
+
 def _values_url(spreadsheet_id: str, a1: str, suffix: str = "") -> str:
-    return f"{SHEETS_API}/{quote(spreadsheet_id, safe='')}/values/{quote(a1, safe='')}{suffix}"
+    return f"{SHEETS_API}/{_sid(spreadsheet_id)}/values/{quote(a1, safe='')}{suffix}"
 
 
 def _rows_arg(rows: Any) -> list[list[Any]]:
@@ -335,8 +346,9 @@ def _rows_arg(rows: Any) -> list[list[Any]]:
 
 
 def _value_input(value: str | None) -> str:
-    # USER_ENTERED parses numbers, dates and formulas as if typed in the UI; RAW stores text as is.
-    return "RAW" if str(value or "").upper() == "RAW" else "USER_ENTERED"
+    # USER_ENTERED parses numbers, dates and formulas as if typed in the UI (=IMPORTXML(...) would run), so it
+    # is opt-in only; RAW (the default, also for anything unknown) stores values as given.
+    return "USER_ENTERED" if str(value or "").strip().upper() == "USER_ENTERED" else "RAW"
 
 
 def _url(spreadsheet_id: str) -> str:
@@ -378,7 +390,7 @@ async def list_spreadsheets(user_id: int, q: str | None = None, page_token: str 
 
 async def get_spreadsheet(user_id: int, spreadsheet_id: str) -> dict:
     """Title, link and the tabs (sheets) with their size."""
-    data = await _api(user_id, "GET", f"{SHEETS_API}/{quote(spreadsheet_id, safe='')}", params={
+    data = await _api(user_id, "GET", f"{SHEETS_API}/{_sid(spreadsheet_id)}", params={
         "fields": "spreadsheetId,spreadsheetUrl,properties(title,locale,timeZone),"
                   "sheets(properties(sheetId,title,index,sheetType,gridProperties(rowCount,columnCount)))",
     })
@@ -479,8 +491,8 @@ async def update_range(user_id: int, spreadsheet_id: str, a1: str, rows: Any, va
 async def create_spreadsheet(user_id: int, title: str, sheet_title: str | None = None, rows: Any = None,
                              value_input: str | None = None) -> dict:
     """A new spreadsheet in the user's Drive, optionally filled with `rows` from A1 of its first tab."""
-    title = (title or "").strip() or "Untitled spreadsheet"
-    tab = (sheet_title or "").strip() or "Sheet1"
+    title = (title or "").strip()[:255] or "Untitled spreadsheet"
+    tab = (sheet_title or "").strip()[:100] or "Sheet1"
     values = _rows_arg(rows) if rows else None
     data = await _api(user_id, "POST", SHEETS_API, params={
         "fields": "spreadsheetId,spreadsheetUrl,properties(title),sheets(properties(title))",

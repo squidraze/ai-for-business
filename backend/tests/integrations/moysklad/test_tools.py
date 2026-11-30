@@ -188,7 +188,7 @@ async def test_list_orders_tool_empty(connected, ms_route):
 
 async def test_list_orders_tool_bad_date(connected, respx_mock):
     text = await run(connected.id, "moysklad_list_orders", {"date_from": "yesterday"})
-    assert text.startswith("Error: moysklad_list_orders failed: Bad date")
+    assert text.startswith("Error: invalid arguments for moysklad_list_orders: date_from:")
     assert not respx_mock.calls
 
 
@@ -199,7 +199,8 @@ async def test_get_order_tool(connected, ms_route):
 
 
 async def test_get_order_tool_missing_arg(connected):
-    assert (await run(connected.id, "moysklad_get_order", {})).startswith("Error: missing required argument")
+    assert (await run(connected.id, "moysklad_get_order", {})) == (
+        "Error: invalid arguments for moysklad_get_order: order_id: required. Fix them and call the tool again.")
 
 
 async def test_get_order_tool_not_found(connected, ms_route):
@@ -231,7 +232,7 @@ async def test_dashboard_tool(connected, ms_route, period):
 
 async def test_dashboard_tool_invalid_period(connected, respx_mock):
     text = await run(connected.id, "moysklad_dashboard", {"period": "year"})
-    assert text == "Error: moysklad_dashboard failed: period must be day, week or month"
+    assert text == "Error: invalid arguments for moysklad_dashboard: period: Must be day, week or month. Fix them and call the tool again."
     assert not respx_mock.calls
 
 
@@ -274,5 +275,5 @@ async def test_create_order_tool_impl_payload(connected, ms_route):
 
 async def test_create_order_tool_validation_text(connected, respx_mock):
     text = await run(connected.id, "moysklad_create_order", {"agent_id": AGENT_ID, "positions": []})
-    assert text == "Error: moysklad_create_order failed: positions must be a non-empty list"
+    assert text == "Error: invalid arguments for moysklad_create_order: positions: Add at least one position. Fix them and call the tool again."
     assert not respx_mock.calls

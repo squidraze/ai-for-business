@@ -37,6 +37,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.integrations.base import UserLocks, http_client
 from app.integrations.billz.models import BillzConnection
+from app.integrations.billz.schemas import RANGE_MAX_DAYS, SHOP_IDS_MAX, UUID_RE
 from app.integrations.errors import IntegrationError, NotConnected, common_messages, register_messages
 
 log = logging.getLogger("integrations.billz")
@@ -53,6 +54,8 @@ PAGE = 30
 TZ = timezone(timedelta(hours=5))
 # Refresh a little before the access token actually expires.
 EXPIRY_MARGIN = timedelta(minutes=5)
+# low_stock scans pages of 100 products; never more than this many per call.
+MAX_SCAN_PAGES = 20
 
 register_messages({
     **common_messages(ID, TITLE),
@@ -351,10 +354,19 @@ def _name(first: Any, last: Any, fallback: Any = None) -> str | None:
     return " ".join(str(x) for x in (first, last) if x) or (str(fallback) if fallback else None)
 
 
+def _uuid(value: Any, what: str) -> str:
+    """Ids go into URLs: only a strict UUID passes (the schemas check first; this is the backstop)."""
+    if not isinstance(value, str) or not UUID_RE.fullmatch(value.strip()):
+        raise _err(400, "invalid_request", f"{what} must be a BILLZ id (UUID)")
+    return value.strip().lower()
+
+
 def _ids(shop_ids: list[str] | None) -> str | None:
     # TODO(verify): the docs' curl samples send arrays as one comma-separated value
     # (shop_ids=a%2Cb); the schema calls it an array. Test repeated keys if this is rejected.
-    ids = [s for s in (shop_ids or []) if s]
+    ids = list(dict.fromkeys(_uuid(s, "shop_ids") for s in (shop_ids or []) if s))
+    if len(ids) > SHOP_IDS_MAX:
+        raise _err(400, "invalid_request", f"At most {SHOP_IDS_MAX} shops at once")
     return ",".join(ids) if ids else None
 
 
@@ -436,7 +448,8 @@ async def list_products(user_id: int, q: str | None = None, page: int = 1, limit
 async def low_stock(user_id: int, threshold: float = 3, shop_name: str | None = None, max_pages: int = 5) -> dict:
     """Products whose stock (in one shop, or in total) is at or below `threshold`.
 
-    The API has no stock filter, so this scans up to `max_pages` × 100 products."""
+    The API has no stock filter, so this scans up to `max_pages` × 100 products (1…MAX_SCAN_PAGES)."""
+    max_pages = max(1, min(int(max_pages), MAX_SCAN_PAGES))
     found: list[dict] = []
     scanned = 0
     for page in range(1, max_pages + 1):
@@ -525,6 +538,7 @@ async def debt_stats(user_id: int) -> dict:
 
 async def get_client(user_id: int, client_id: str) -> dict:
     """GET /v1/customer/{id} (+ that customer's open debts when the key may read debts)."""
+    client_id = _uuid(client_id, "client_id")
     c = await _call(user_id, "GET", f"/v1/customer/{client_id}", what=f"customer {client_id}")
     if not isinstance(c, dict) or not c.get("id"):
         raise _err(404, "not_found", f"Customer {client_id} not found")
@@ -579,6 +593,8 @@ def _period(start: str | None, end: str | None, default_days: int = 1) -> tuple[
     e = _day(end, date.fromisoformat(s) if start and not end else t)
     if e < s:
         s, e = e, s
+    if (date.fromisoformat(e) - date.fromisoformat(s)).days + 1 > RANGE_MAX_DAYS:
+        raise _err(400, "invalid_request", f"The period can be at most {RANGE_MAX_DAYS} days")
     return s, e
 
 

@@ -3,19 +3,34 @@
 import html
 import json
 import logging
+from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import HTMLResponse
+from pydantic import BeforeValidator
 
 from app.auth import User, get_current_user
 from app.integrations.errors import IntegrationError
 from app.integrations.gmail import client as gmail
-from app.integrations.gmail.schemas import ReplyIn, SendEmailIn
+from app.integrations.gmail.schemas import (
+    OAUTH_CODE_MAX,
+    OAUTH_CODE_RE,
+    OAUTH_ERROR_RE,
+    OAUTH_STATE_MAX,
+    OAUTH_STATE_RE,
+    ReplyIn,
+    SendEmailIn,
+    ThreadsQuery,
+    check_id,
+)
 
 log = logging.getLogger("integrations.gmail")
 
 router = APIRouter(prefix="/api/v1/connectors", tags=["connectors"])
+
+# Gmail thread ids are hex: nothing else may reach the provider URL path.
+ThreadId = Annotated[str, Path(), BeforeValidator(check_id)]
 
 
 @router.get("/gmail/auth-url")
@@ -50,19 +65,28 @@ def _callback_page(ok: bool, message: str) -> HTMLResponse:
     return HTMLResponse(page, status_code=200 if ok else 400)
 
 
+def _valid_callback(code: str | None, state: str | None) -> bool:
+    return (bool(code) and len(code) <= OAUTH_CODE_MAX and bool(OAUTH_CODE_RE.fullmatch(code))
+            and bool(state) and len(state) <= OAUTH_STATE_MAX and bool(OAUTH_STATE_RE.fullmatch(state)))
+
+
 @router.get("/gmail/callback", include_in_schema=False)
 async def gmail_callback(code: str | None = None, state: str | None = None, error: str | None = None):
+    # Anyone can open this URL: the params are untrusted. Answer with the HTML page, never 422 JSON.
     if error:
-        return _callback_page(False, f"Google returned: {error}")
+        reason = error if OAUTH_ERROR_RE.fullmatch(error) else "unknown_error"
+        return _callback_page(False, f"Google returned: {reason}")
     if not code or not state:
         return _callback_page(False, "Missing code or state")
+    if not _valid_callback(code, state):
+        return _callback_page(False, "Invalid sign-in response, start again from the app")
     try:
         await gmail.handle_callback(code, state)
     except IntegrationError as e:
         return _callback_page(False, str(e))
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("gmail callback failed")
-        return _callback_page(False, f"Unexpected error: {e}")
+        return _callback_page(False, "Unexpected error, try again from the app")
     return _callback_page(True, "Gmail connected — return to the app.")
 
 
@@ -78,28 +102,27 @@ async def gmail_disconnect(user: User = Depends(get_current_user)):
 
 
 @router.get("/gmail/threads")
-async def gmail_threads(q: str | None = None, page_token: str | None = None, label: str | None = "INBOX",
-                        max_results: int = Query(20, ge=1, le=50), user: User = Depends(get_current_user)):
-    return await gmail.list_threads(user.id, q=q, max_results=max_results, page_token=page_token,
-                                    label=label or None)
+async def gmail_threads(params: Annotated[ThreadsQuery, Query()], user: User = Depends(get_current_user)):
+    return await gmail.list_threads(user.id, q=params.q, max_results=params.max_results,
+                                    page_token=params.page_token, label=params.label)
 
 
 @router.get("/gmail/threads/{thread_id}")
-async def gmail_thread(thread_id: str, user: User = Depends(get_current_user)):
+async def gmail_thread(thread_id: ThreadId, user: User = Depends(get_current_user)):
     return await gmail.get_thread(user.id, thread_id)
 
 
 @router.post("/gmail/send")
 async def gmail_send(body: SendEmailIn, user: User = Depends(get_current_user)):
-    return await gmail.send_email(user.id, body.to, body.subject, body.body, body.cc)
+    return await gmail.send_email(user.id, body.to, body.subject, body.body, body.cc, bcc=body.bcc)
 
 
 @router.post("/gmail/threads/{thread_id}/reply")
-async def gmail_reply(thread_id: str, body: ReplyIn, user: User = Depends(get_current_user)):
+async def gmail_reply(thread_id: ThreadId, body: ReplyIn, user: User = Depends(get_current_user)):
     return await gmail.reply(user.id, thread_id, body.body)
 
 
 @router.post("/gmail/threads/{thread_id}/read")
-async def gmail_read(thread_id: str, user: User = Depends(get_current_user)):
+async def gmail_read(thread_id: ThreadId, user: User = Depends(get_current_user)):
     await gmail.mark_read(user.id, thread_id)
     return {"status": "ok"}

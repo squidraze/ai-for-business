@@ -23,10 +23,11 @@ from .conftest import WEBHOOK
         ("https://acme.bitrix24.ru/rest/7/secrettoken123/crm.deal.list.json?start=0",
          "https://acme.bitrix24.ru/rest/7/secrettoken123/"),
         ("https://acme.bitrix24.ru/rest/7/secrettoken123/PROFILE.JSON", "https://acme.bitrix24.ru/rest/7/secrettoken123/"),
-        # self-hosted box: custom domain, port, sub-path
-        ("https://crm.example.uz:8443/rest/1/a_b-C9/", "https://crm.example.uz:8443/rest/1/a_b-C9/"),
-        ("https://example.uz/bitrix/rest/12/tok/", "https://example.uz/bitrix/rest/12/tok/"),
-        ("http://crm.local/rest/1/tok/", "http://crm.local/rest/1/tok/"),
+        # self-hosted box on its own domain; default port; upper-case host; no scheme → https
+        ("https://crm.example.uz/rest/1/a_b-C9xyz/", "https://crm.example.uz/rest/1/a_b-C9xyz/"),
+        ("https://CRM.Example.UZ:443/rest/1/a_b-C9xyz", "https://crm.example.uz/rest/1/a_b-C9xyz/"),
+        ("acme.bitrix24.ru/rest/7/secrettoken123/", "https://acme.bitrix24.ru/rest/7/secrettoken123/"),
+        ("https://acme.bitrix24.kz/rest/1/" + "a" * 64 + "/", "https://acme.bitrix24.kz/rest/1/" + "a" * 64 + "/"),
     ],
 )
 def test_normalize_accepts_webhook_forms(raw, expected):
@@ -39,15 +40,31 @@ def test_normalize_accepts_webhook_forms(raw, expected):
         "",
         None,
         "   ",
-        "acme.bitrix24.ru/rest/7/token/",  # no scheme
+        "http://acme.bitrix24.ru/rest/7/secrettoken123/",  # https only
+        "https://crm.example.uz:8443/rest/1/secrettoken123/",  # no ports
+        "https://example.uz/bitrix/rest/12/secrettoken123/",  # path must be exactly /rest/<id>/<token>/
+        "https://crm.local/rest/1/secrettoken123/",
+        "https://localhost/rest/1/secrettoken123/",
+        "http://localhost/rest/1/x/",
+        "https://127.0.0.1/rest/1/secrettoken123/",
+        "https://2130706433/rest/1/secrettoken123/",
+        "https://[::1]/rest/1/secrettoken123/",
+        "https://user:pw@acme.bitrix24.ru/rest/1/secrettoken123/",
+        "https://acme.bitrix24.ru/rest/1/secrettoken123/?x=1",
+        "https://acme.bitrix24.ru/rest/1/secrettoken123/#frag",
+        "https://acme.bitrix24.ru/rest/1/short/",  # token < 8
+        "https://acme.bitrix24.ru/rest/1/" + "a" * 65 + "/",
+        "https://acme.bitrix24.ru/rest/0/secrettoken123/",
+        "https://acme.bitrix24.ru/rest/1/secret%2e%2e/",
+        "https://acme.bitrix24.ru/rest/1/../secrettoken123/",
         "ftp://acme.bitrix24.ru/rest/7/token/",
         "https://acme.bitrix24.ru/",
         "https://acme.bitrix24.ru/rest/",
         "https://acme.bitrix24.ru/rest/7/",  # no token
-        "https://acme.bitrix24.ru/rest/abc/token/",  # user id not numeric
-        "https://acme.bitrix24.ru/rest/7/tok en/",  # whitespace in token
-        "https://acme.bitrix24.ru/rest/7/tok$en/",
-        "https://acme.bitrix24.ru/rest/7/token/extra/",
+        "https://acme.bitrix24.ru/rest/abc/secrettoken/",  # user id not numeric
+        "https://acme.bitrix24.ru/rest/7/secret token/",  # whitespace in token
+        "https://acme.bitrix24.ru/rest/7/secret$token/",
+        "https://acme.bitrix24.ru/rest/7/secrettoken/extra/",
         "https:///rest/7/token/",  # no host
         "javascript:alert(1)//rest/7/token/",
         "https://acme.bitrix24.ru/oauth/7/token/",

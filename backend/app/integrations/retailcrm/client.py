@@ -19,11 +19,9 @@ Nothing in .env: everything comes from the user.
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import re
-import socket
 import time
 from collections import deque
 from typing import Any
@@ -35,7 +33,9 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.integrations.base import http_client
 from app.integrations.errors import IntegrationError, NotConnected, common_messages, register_messages
+from app.integrations.retailcrm import schemas
 from app.integrations.retailcrm.models import RetailcrmConnection
+from app.lib.url_guard import UnsafeUrl, ensure_public_host, parse_public_url
 
 log = logging.getLogger("integrations.retailcrm")
 
@@ -59,56 +59,25 @@ def _err(status_code: int, code: str, message: str) -> IntegrationError:
 
 
 # ----------------------------------------------------------------------------- URL validation (SSRF guard)
-
-_HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-_host_ok: dict[str, float] = {}  # host -> time it last resolved to public addresses only
-_HOST_OK_TTL = 300.0
+# The address comes from the user and the server calls it: the shared guard (app/lib/url_guard.py) keeps it
+# off localhost, the private network and metadata endpoints. Here its errors become `retailcrm_invalid_url`.
 
 
-def normalize_url(raw: str) -> str:
-    """`name.retailcrm.ru`, `https://name.retailcrm.ru/orders/` … → `https://name.retailcrm.ru`.
-
-    Only https, a real domain name (no IP literals, no userinfo, default port) — the address comes
-    from the user and the server will call it, so it must not point at localhost or the private network."""
-    s = (raw or "").strip()
-    if not s:
-        raise _err(400, "invalid_url", "Enter your RetailCRM address")
-    if not re.match(r"^[a-z][a-z0-9+.-]*://", s, re.I):
-        s = "https://" + s
+def normalize_url(raw: str | None) -> str:
+    """`name.retailcrm.ru`, `https://name.retailcrm.ru/orders/` … → `https://name.retailcrm.ru`."""
     try:
-        p = urlsplit(s)
-        port = p.port
-    except ValueError:
-        raise _err(400, "invalid_url", "This doesn't look like a web address")
-    if p.scheme.lower() != "https":
-        raise _err(400, "invalid_url", "The address must start with https://")
-    if p.username or p.password or port not in (None, 443):
-        raise _err(400, "invalid_url", "Enter just the system address, e.g. https://name.retailcrm.ru")
-    host = (p.hostname or "").lower().rstrip(".")
-    try:
-        ipaddress.ip_address(host)
-        raise _err(400, "invalid_url", "Enter the system's domain name, not an IP address")
-    except ValueError:
-        pass
-    if not _HOST_RE.match(host) or host.endswith((".local", ".localhost", ".internal")):
-        raise _err(400, "invalid_url", "This doesn't look like a RetailCRM address")
-    return f"https://{host}"
+        return parse_public_url(raw).origin
+    except UnsafeUrl as e:
+        message = "Enter your RetailCRM address" if e.reason == "empty" else e.message
+        raise _err(400, "invalid_url", message) from None
 
 
 async def _check_host(host: str) -> None:
     """The host must resolve to public addresses only (re-checked every few minutes against DNS rebinding)."""
-    if time.monotonic() - _host_ok.get(host, -_HOST_OK_TTL) < _HOST_OK_TTL:
-        return
-    loop = asyncio.get_running_loop()
     try:
-        infos = await asyncio.wait_for(loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM), timeout=5)
-    except (socket.gaierror, asyncio.TimeoutError, OSError):
-        raise _err(400, "invalid_url", f"Can't find {host} — check the address")
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
-            raise _err(400, "invalid_url", "This address points to a private network")
-    _host_ok[host] = time.monotonic()
+        await ensure_public_host(host)
+    except UnsafeUrl as e:
+        raise _err(400, "invalid_url", e.message) from None
 
 
 # ----------------------------------------------------------------------------- rate limiting
@@ -253,12 +222,16 @@ async def _post(user_id: int, path: str, data: dict) -> dict:
 async def connect(user_id: int, url: str, api_key: str) -> dict:
     base = normalize_url(url)
     key = (api_key or "").strip()
-    if not key or len(key) > 128 or re.search(r"\s", key):
+    if not schemas.KEY_RE.match(key):  # the schema checks it too; never echo the key back
         raise _err(400, "invalid_key", "Paste the API key from RetailCRM: Settings → Integration → API keys")
     cred = await _request(base, key, "GET", "/api/credentials")
-    scopes = [str(s) for s in cred.get("scopes") or []]
-    sites = [str(s) for s in cred.get("sitesAvailable") or []]
-    # the key must at least read orders, or the integration is useless
+    raw_scopes = cred.get("scopes")
+    scopes = [str(s) for s in raw_scopes] if isinstance(raw_scopes, list) else []
+    sites = [str(s) for s in cred.get("sitesAvailable") or [] if isinstance(s, (str, int))]
+    # the key must at least read orders, or the integration is useless. `scopes` lists the key's permissions;
+    # when the answer has no such list (an older system), the orders probe below decides.
+    if isinstance(raw_scopes, list) and "order_read" not in scopes:
+        raise _err(400, "missing_scopes", "The API key can't read orders — allow order_read for it in RetailCRM")
     try:
         await _request(base, key, "GET", "/api/v5/orders", params={"limit": PAGE, "page": 1})
     except IntegrationError as e:
@@ -318,8 +291,9 @@ def _name(o: dict) -> str | None:
 
 
 def _id(value: Any, what: str) -> str:
-    s = str(value or "").strip()
-    if not s.isdigit():
+    """Ids go into URL paths: digits only (the schemas check this at the boundary, this is the last line)."""
+    s = str(value).strip() if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+    if not re.fullmatch(r"[1-9][0-9]{0,%d}" % (schemas.ID_MAX_DIGITS - 1), s):
         raise _err(400, "invalid_request", f"{what} must be the numeric internal id")
     return s
 
@@ -359,6 +333,17 @@ async def _status_names(user_id: int) -> dict[str, str]:
         return {s["code"]: s["name"] for s in await list_statuses(user_id) if s.get("code")}
     except IntegrationError:  # the key may lack reference_read: show codes then
         return {}
+
+
+async def _ensure_status(user_id: int, status: str) -> dict[str, str]:
+    """The status code must exist in the system's reference. When the key can't read the reference
+    (no reference_read), only the code's format is checked and RetailCRM itself refuses an unknown one."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,%d}" % schemas.CODE_MAX, status):
+        raise _err(400, "invalid_request", "status must be a code from retailcrm_order_statuses")
+    known = await _status_names(user_id)
+    if known and status not in known:
+        raise _err(400, "invalid_request", f"Unknown status '{status}'; use a code from retailcrm_order_statuses")
+    return known
 
 
 # ----------------------------------------------------------------------------- orders
@@ -465,9 +450,12 @@ async def find_order_by_number(user_id: int, number: str) -> dict:
 
 
 def _site_for_create(account: dict, site: str | None) -> str | None:
-    if site:
-        return str(site)
     sites = account.get("sites") or []
+    if site:
+        site = str(site).strip()
+        if sites and site not in sites:
+            raise _err(400, "invalid_request", f"Unknown store '{site[:64]}'; use one of: {', '.join(sites)}")
+        return site
     if len(sites) == 1:
         return sites[0]
     if len(sites) > 1:
@@ -481,6 +469,8 @@ async def create_order(user_id: int, *, first_name: str | None = None, last_name
                        items: list[dict] | None = None, status: str | None = None,
                        customer_comment: str | None = None, manager_comment: str | None = None,
                        site: str | None = None) -> dict:
+    if status:
+        await _ensure_status(user_id, status)
     order: dict[str, Any] = {}
     for k, v in (("firstName", first_name), ("lastName", last_name), ("phone", phone), ("email", email),
                  ("status", status), ("customerComment", customer_comment), ("managerComment", manager_comment)):
@@ -492,16 +482,24 @@ async def create_order(user_id: int, *, first_name: str | None = None, last_name
     for it in items or []:
         if not isinstance(it, dict):
             continue
-        line: dict[str, Any] = {"quantity": _num(it.get("quantity")) or 1}
+        qty = _num(it.get("quantity"))
+        if qty is not None and not 0 < qty <= schemas.QTY_MAX:
+            raise _err(400, "invalid_request", "Item quantity must be more than 0")
+        price = _num(it.get("price"))
+        if price is not None and price < 0:
+            raise _err(400, "invalid_request", "Item price must be 0 or more")
+        line: dict[str, Any] = {"quantity": qty or 1}
         if it.get("offer_id"):
             line["offer"] = {"id": int(_id(it["offer_id"], "offer_id"))}
         elif it.get("product_name"):
             line["productName"] = str(it["product_name"])
         else:
             continue
-        if _num(it.get("price")) is not None:
-            line["initialPrice"] = _num(it.get("price"))
+        if price is not None:
+            line["initialPrice"] = price
         lines.append(line)
+    if len(lines) > schemas.ITEMS_MAX:
+        raise _err(400, "invalid_request", f"At most {schemas.ITEMS_MAX} items in one order")
     if lines:
         order["items"] = lines
     if not order:
@@ -521,9 +519,7 @@ async def change_order_status(user_id: int, order_id: str, status: str, comment:
     status = (status or "").strip()
     if not status:
         raise _err(400, "invalid_request", "status is required (a code from retailcrm_order_statuses)")
-    known = await _status_names(user_id)
-    if known and status not in known:
-        raise _err(400, "invalid_request", f"Unknown status '{status}'; use a code from retailcrm_order_statuses")
+    known = await _ensure_status(user_id, status)
     current = await _raw_order(user_id, order_id)
     patch: dict[str, Any] = {"status": status}
     if comment:

@@ -1,4 +1,5 @@
-"""SSRF guard of the user-supplied system address: normalize_url, the DNS check and its TTL, no redirects."""
+"""SSRF guard of the user-supplied system address (the shared app/lib/url_guard.py as RetailCRM uses it):
+normalize_url, the DNS check and its TTL, no redirects."""
 
 import socket
 import time
@@ -8,6 +9,7 @@ import pytest
 
 from app.integrations.errors import IntegrationError
 from app.integrations.retailcrm import client as crm
+from app.lib import url_guard
 
 from .conftest import BASE, HOST, KEY
 
@@ -122,7 +124,7 @@ async def test_check_host_rejects_private_resolution(dns, ips):
     with pytest.raises(IntegrationError) as ei:
         await crm._check_host(HOST)
     assert ei.value.code == "retailcrm_invalid_url"
-    assert HOST not in crm._host_ok
+    assert HOST not in url_guard._host_ok
 
 
 async def test_check_host_unresolvable(dns):
@@ -142,7 +144,7 @@ async def test_check_host_rechecked_after_ttl(dns):
     await crm._check_host(HOST)
     assert dns.calls == [HOST]
     # age the cache entry past the TTL
-    crm._host_ok[HOST] = time.monotonic() - crm._HOST_OK_TTL - 1
+    url_guard._host_ok[HOST] = time.monotonic() - url_guard.HOST_OK_TTL - 1
     with pytest.raises(IntegrationError) as ei:
         await crm._check_host(HOST)
     assert ei.value.code == "retailcrm_invalid_url"
@@ -173,9 +175,10 @@ async def test_connect_rejects_private_host_over_api(authed, dns, respx_mock):
                                  "https://u:p@shop.retailcrm.ru", "https://shop.retailcrm.ru:8080",
                                  "https://router.local"])
 async def test_connect_rejects_bad_urls_over_api(authed, url, respx_mock, dns):
+    """Static checks run in the request schema: a 422 with the field code, before any DNS lookup or call."""
     r = await authed.post("/api/v1/connectors/retailcrm/connect", json={"url": url, "api_key": KEY})
-    assert r.status_code == 400
-    assert r.json()["detail"]["code"] == "retailcrm_invalid_url"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"url": "retailcrm_invalid_url"}
     assert dns.calls == []
     assert len(respx_mock.calls) == 0
 

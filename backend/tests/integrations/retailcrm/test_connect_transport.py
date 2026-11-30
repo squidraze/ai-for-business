@@ -15,6 +15,7 @@ from app.integrations.retailcrm.models import RetailcrmConnection
 from .conftest import BASE, HOST, KEY
 
 CONNECT = "/api/v1/connectors/retailcrm/connect"
+KEY2 = "otherKey0987654321zyxwvuABCDEF12"
 CRED_OK = {"success": True, "scopes": ["order_read", "customer_read"], "siteAccess": "access_selective",
            "sitesAvailable": ["main", "second"]}
 ORDERS_EMPTY = {"success": True, "pagination": {"limit": 20, "totalCount": 0, "currentPage": 1, "totalPageCount": 0},
@@ -56,21 +57,25 @@ async def test_connect_again_updates_the_same_row(authed, user, respx_mock):
     respx_mock.get(f"{BASE}/api/credentials").mock(return_value=httpx.Response(200, json=CRED_OK))
     respx_mock.get(f"{BASE}/api/v5/orders").mock(return_value=httpx.Response(200, json=ORDERS_EMPTY))
     respx_mock.get("https://other.retailcrm.ru/api/credentials").mock(
-        return_value=httpx.Response(200, json={"success": True, "scopes": [], "sitesAvailable": []}))
+        return_value=httpx.Response(200, json={"success": True, "scopes": ["order_read"], "sitesAvailable": []}))
     respx_mock.get("https://other.retailcrm.ru/api/v5/orders").mock(return_value=httpx.Response(200, json=ORDERS_EMPTY))
     assert (await authed.post(CONNECT, json={"url": BASE, "api_key": KEY})).status_code == 200
-    assert (await authed.post(CONNECT, json={"url": "other.retailcrm.ru", "api_key": "k2"})).status_code == 200
+    assert (await authed.post(CONNECT, json={"url": "other.retailcrm.ru", "api_key": KEY2})).status_code == 200
     with SessionLocal() as db:
         rows = db.scalars(select(RetailcrmConnection).where(RetailcrmConnection.user_id == user.id)).all()
     assert len(rows) == 1
-    assert rows[0].base_url == "https://other.retailcrm.ru" and rows[0].api_key == "k2"
+    assert rows[0].base_url == "https://other.retailcrm.ru" and rows[0].api_key == KEY2
 
 
-@pytest.mark.parametrize("key", ["", "   ", "has space", "a" * 129, "tab\tkey"])
-async def test_connect_rejects_malformed_key_locally(authed, user, respx_mock, key):
+@pytest.mark.parametrize("key,code", [
+    ("", "required"), ("   ", "required"), ("has space in the key 12345", "retailcrm_invalid_key"),
+    ("a" * 129, "too_long"), ("tab\tkey1234567890abcdef", "retailcrm_invalid_key"),
+])
+async def test_connect_rejects_malformed_key_locally(authed, user, respx_mock, key, code):
     r = await authed.post(CONNECT, json={"url": BASE, "api_key": key})
-    assert r.status_code == 400
-    assert _code(r) == "retailcrm_invalid_key"
+    assert r.status_code == 422
+    assert r.json()["detail"]["fields"] == {"api_key": code}
+    assert not key.strip() or key not in r.text  # the key is never echoed back
     assert len(respx_mock.calls) == 0
     assert _row(user.id) is None
 
@@ -108,8 +113,9 @@ async def test_connect_wrong_key_is_400_not_401(authed, user, respx_mock, status
     ],
 )
 async def test_connect_key_without_order_scope_is_missing_scopes(authed, user, respx_mock, status, body):
+    """An answer without a `scopes` list (older systems): the orders probe decides."""
     respx_mock.get(f"{BASE}/api/credentials").mock(
-        return_value=httpx.Response(200, json={"success": True, "scopes": ["customer_read"], "sitesAvailable": []}))
+        return_value=httpx.Response(200, json={"success": True, "sitesAvailable": []}))
     respx_mock.get(f"{BASE}/api/v5/orders").mock(return_value=httpx.Response(status, json=body))
     r = await authed.post(CONNECT, json={"url": BASE, "api_key": KEY})
     assert r.status_code == 400

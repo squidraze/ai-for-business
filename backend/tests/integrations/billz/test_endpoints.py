@@ -7,7 +7,7 @@ import pytest
 
 from app.integrations.billz import client as bz
 from tests.conftest import error_code
-from tests.integrations.billz.conftest import BASE, billz_error
+from tests.integrations.billz.conftest import BASE, C1, S1, S2, billz_error
 
 pytestmark = pytest.mark.respx(base_url=BASE, assert_all_called=False)
 
@@ -157,7 +157,7 @@ async def test_clients_empty(authed, connected, respx_mock):
 
 
 CUSTOMER = {
-    "id": "c1", "first_name": "Ali", "last_name": "Valiev", "phone_numbers": ["+998901112233"], "balance": 100,
+    "id": C1, "first_name": "Ali", "last_name": "Valiev", "phone_numbers": ["+998901112233"], "balance": 100,
     "first_purchase_date": "2026-01-02", "last_purchase_date": "2026-11-20", "date_of_birth": "1990-05-05",
     "registered_shop": {"name": "Main"}, "purchase_amount": "5000000", "debt_amount": 200000,
     "average_purchase_amount": 250000, "visits_count": 20, "group_names": ["VIP", 1], "tag_names": ["loyal"],
@@ -166,13 +166,13 @@ CUSTOMER = {
 
 
 async def test_client_detail_with_debts(authed, connected, respx_mock):
-    respx_mock.get("/v1/customer/c1").mock(return_value=httpx.Response(200, json=CUSTOMER))
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=httpx.Response(200, json=CUSTOMER))
     debts = respx_mock.get("/v1/debt").mock(return_value=httpx.Response(200, json={"count": 1, "data": [{
         "id": "d1", "order_number": "A-1", "customer": {"id": "c1", "first_name": "Ali", "last_name": "V"},
         "contact_phones": ["+1", "+2", "+3"], "amount": "300000", "paid_amount": "100000", "status": "partial_paid",
         "repayment_date": "2026-12-01", "created_at": "2026-11-01", "shop": {"name": "Main"},
         "comment": "x" * 500}]}))
-    r = await authed.get(f"{URL}/clients/c1")
+    r = await authed.get(f"{URL}/clients/{C1}")
     assert r.status_code == 200
     body = r.json()
     assert set(body) == DETAIL_KEYS
@@ -184,30 +184,30 @@ async def test_client_detail_with_debts(authed, connected, respx_mock):
     assert set(d) == DEBT_KEYS
     assert d["left"] == 200000.0 and d["customer_name"] == "Ali V" and len(d["phones"]) == 2
     assert len(d["comment"]) == 200
-    assert dict(debts.calls.last.request.url.params) == {"page": "1", "limit": "20", "customer_id": "c1"}
+    assert dict(debts.calls.last.request.url.params) == {"page": "1", "limit": "20", "customer_id": C1}
 
 
 async def test_client_detail_debts_forbidden_still_returns_client(authed, connected, respx_mock):
-    respx_mock.get("/v1/customer/c1").mock(return_value=httpx.Response(200, json={**CUSTOMER, "visits_count": "x"}))
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=httpx.Response(200, json={**CUSTOMER, "visits_count": "x"}))
     respx_mock.get("/v1/debt").mock(return_value=billz_error(403, "permission denied"))
-    r = await authed.get(f"{URL}/clients/c1")
+    r = await authed.get(f"{URL}/clients/{C1}")
     assert r.status_code == 200
     assert r.json()["debts"] == [] and r.json()["debts_available"] is False
     assert r.json()["visits_count"] is None
 
 
 async def test_client_detail_debts_other_error_propagates(authed, connected, respx_mock):
-    respx_mock.get("/v1/customer/c1").mock(return_value=httpx.Response(200, json=CUSTOMER))
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=httpx.Response(200, json=CUSTOMER))
     respx_mock.get("/v1/debt").mock(return_value=billz_error(500, "boom"))
-    r = await authed.get(f"{URL}/clients/c1")
+    r = await authed.get(f"{URL}/clients/{C1}")
     assert r.status_code == 502 and error_code(r) == "billz_unavailable"
 
 
 @pytest.mark.parametrize("resp", [billz_error(404, "customer not found"), httpx.Response(200, json={}),
                                   httpx.Response(200, json={"id": ""})])
 async def test_client_detail_not_found(authed, connected, respx_mock, resp):
-    respx_mock.get("/v1/customer/missing").mock(return_value=resp)
-    r = await authed.get(f"{URL}/clients/missing")
+    respx_mock.get(f"/v1/customer/{C1}").mock(return_value=resp)
+    r = await authed.get(f"{URL}/clients/{C1}")
     assert r.status_code == 404 and error_code(r) == "billz_not_found"
 
 
@@ -247,9 +247,9 @@ async def test_sales_period_start_only_and_swapped(connected, respx_mock):
     assert (res["start_date"], res["end_date"]) == ("2026-11-01", "2026-11-20")
     res = await bz.list_sales(connected.id, end="2026-11-01")  # start defaults to today → swapped
     assert res["end_date"] == today_tashkent() and res["start_date"] == "2026-11-01"
-    res = await bz.list_sales(connected.id, shop_ids=["a", "", "b"], order_type="RETURN")
+    res = await bz.list_sales(connected.id, shop_ids=[S1, "", S2.upper(), S1], order_type="RETURN")
     params = route.calls.last.request.url.params
-    assert params["shop_ids"] == "a,b" and params["order_types"] == "RETURN"
+    assert params["shop_ids"] == f"{S1},{S2}" and params["order_types"] == "RETURN"
     assert res["items"] == [] and res["next"] is None
 
 
@@ -259,10 +259,18 @@ async def test_period_default_days(monkeypatch):
     assert bz._period(None, None) == ("2026-11-30", "2026-11-30")
 
 
-@pytest.mark.parametrize("params", [{"start_date": "30.11.2026"}, {"end_date": "yesterday"}])
-async def test_sales_bad_date_is_400(authed, connected, respx_mock, params):
+@pytest.mark.parametrize("params,field", [({"start_date": "30.11.2026"}, "start_date"),
+                                          ({"end_date": "yesterday"}, "end_date")])
+async def test_sales_bad_date_is_422(authed, connected, respx_mock, params, field):
     r = await authed.get(f"{URL}/sales", params=params)
-    assert r.status_code == 400 and error_code(r) == "billz_invalid_request"
+    assert r.status_code == 422 and r.json()["detail"]["fields"] == {field: "invalid_date"}
+    assert not respx_mock.calls
+
+
+async def test_client_bad_date_is_400(connected, respx_mock):
+    with pytest.raises(bz.IntegrationError) as e:
+        await bz.list_sales(connected.id, start="30.11.2026")
+    assert e.value.code == "billz_invalid_request"
     assert not respx_mock.calls
 
 
@@ -370,6 +378,6 @@ def test_error_text_variants():
 
 def test_helpers():
     assert bz._num("x") is None and bz._num("") is None and bz._num("1.5") == 1.5 and bz._num([1]) is None
-    assert bz._ids(None) is None and bz._ids(["", None]) is None and bz._ids(["a", "b"]) == "a,b"
+    assert bz._ids(None) is None and bz._ids(["", None]) is None and bz._ids([S1, S2]) == f"{S1},{S2}"
     assert bz._name(None, None, None) is None and bz._name("A", None) == "A"
     assert bz.today() == (datetime.utcnow() + timedelta(hours=5)).date()
