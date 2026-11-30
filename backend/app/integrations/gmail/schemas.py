@@ -12,14 +12,19 @@ import re
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from email.utils import getaddresses
+from functools import partial
 from typing import Annotated, Any
 
-from email_validator import EmailNotValidError, validate_email
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from app.integrations.errors import IntegrationError, register_field_messages
+from app.integrations.base import validate_tool_args
+from app.integrations.errors import register_field_messages
 from app.lib.errors import FIELD_MESSAGES
+from app.lib.validation import CONTROL_CHARS_MULTILINE_RE as _BODY_CTRL_RE
+from app.lib.validation import EMAIL_MAX, check_email, describe_errors, error_field, error_message
+from app.lib.validation import field_error as fail
+from app.lib.validation import require_str as _as_str
 
 # Gmail message/thread ids are lowercase hex (16 chars today); 32 leaves headroom. They go
 # into the provider URL path, so nothing but hex may pass (no `/`, `..`, `?`, `%`).
@@ -31,7 +36,6 @@ LABEL_PATTERN = r"^[A-Za-z0-9_-]{1,100}$"
 QUERY_MAX = 500
 MAX_RESULTS_MAX = 50
 
-EMAIL_MAX = 254  # RFC 5321 path limit
 DISPLAY_NAME_MAX = 100
 RECIPIENTS_MAX = 50  # to + cc + bcc together, after de-duplication
 ADDRESS_FIELD_MAX = 10_000  # raw text of one of to / cc / bcc
@@ -50,26 +54,14 @@ OAUTH_ERROR_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 _ID_RE = re.compile(ID_PATTERN)
 _PAGE_TOKEN_RE = re.compile(PAGE_TOKEN_PATTERN)
 _LABEL_RE = re.compile(LABEL_PATTERN)
-# Any C0 control char, DEL and C1 controls. Body text additionally allows \t \n \r.
+# Any C0 control char, DEL, C1 controls and the Unicode line/paragraph separators (headers).
+# Body text uses the shared multiline rule instead (allows \t \n \r).
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
-_BODY_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 register_field_messages({
     "gmail_invalid_id": "Invalid Gmail id",
     "gmail_too_many_recipients": f"At most {RECIPIENTS_MAX} recipients per email",
 })
-
-
-def fail(code: str, field: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, FIELD_MESSAGES.get(code, code), {"field": field} if field else None)
-
-
-def _as_str(v: Any) -> str:
-    if v is None:
-        raise fail("required")
-    if not isinstance(v, str):
-        raise fail("invalid")
-    return v
 
 
 # --------------------------------------------------------------------------- single fields
@@ -130,15 +122,15 @@ def check_body(v: Any) -> str:
     Errors name the field explicitly: the 422 handler drops "body" from error locations
     (it is also the request-body marker), so a field called `body` would vanish otherwise."""
     if v is None:
-        raise fail("required", "body")
+        raise fail("required", field="body")
     if not isinstance(v, str):
-        raise fail("invalid", "body")
+        raise fail("invalid", field="body")
     if not v.strip():
-        raise fail("required", "body")
+        raise fail("required", field="body")
     if _BODY_CTRL_RE.search(v):
-        raise fail("control_chars", "body")
+        raise fail("control_chars", field="body")
     if len(v.encode("utf-8", errors="replace")) > BODY_MAX_BYTES:
-        raise fail("too_long", "body")
+        raise fail("too_long", field="body")
     return v.strip("\r\n")
 
 
@@ -154,10 +146,7 @@ def _one_address(name: str, addr: str) -> tuple[str, str]:
     addr = addr.strip()
     if not addr or len(addr) > EMAIL_MAX:
         raise fail("invalid_email")
-    try:
-        addr = validate_email(addr, check_deliverability=False).normalized
-    except EmailNotValidError:
-        raise fail("invalid_email")
+    addr = check_email(addr, normalize=True)
     name = name.strip()
     if len(name) > DISPLAY_NAME_MAX:
         raise fail("too_long")
@@ -328,21 +317,15 @@ def tool_args(model: type[BaseModel], args: Any) -> BaseModel:
     """Validate AI tool arguments with the same rules as the API.
 
     A failure becomes `gmail_invalid_request` with "<field>: <reason>" text, which
-    app.ai.tools.execute hands back to the model instead of calling Gmail."""
-    if not isinstance(args, dict):
-        raise IntegrationError(400, "gmail_invalid_request", "arguments must be a JSON object")
-    try:
-        return model.model_validate(args)
-    except ValidationError as e:
-        reasons = []
-        for err in e.errors(include_url=False):
-            field = (".".join(str(p) for p in err.get("loc", ()) if isinstance(p, str))
-                     or (err.get("ctx") or {}).get("field") or "arguments")
-            code = err.get("type", "")
-            msg = FIELD_MESSAGES.get(code) or err.get("msg") or code
-            if code == "extra_forbidden":
-                msg = "unknown argument"
-            elif code == "missing":
-                msg = "This field is required"
-            reasons.append(f"{field}: {msg}")
-        raise IntegrationError(400, "gmail_invalid_request", "; ".join(reasons)) from None
+    app.ai.tools.execute hands back to the model instead of calling Gmail. The reason is the
+    generic message of the error code; the field is the named location, else ctx.field."""
+    return validate_tool_args(model, args, integration_id="gmail", describe=_describe_tool_errors,
+                              not_object="arguments must be a JSON object")
+
+
+_describe_tool_errors = partial(
+    describe_errors,
+    field=partial(error_field, style="dotted", strings_only=True, ctx="fallback"),
+    message=partial(error_message, missing="This field is required", extra="unknown argument",
+                    code_first=True, fallback=None),
+)

@@ -9,13 +9,18 @@ client answers them with its own 400 codes (`telegram_phone_required`, `telegram
 """
 
 import re
+from functools import partial
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
-from app.integrations.errors import IntegrationError, register_field_messages
-from app.lib.errors import FIELD_MESSAGES
+from app.integrations.base import validate_tool_args
+from app.integrations.errors import register_field_messages
+from app.lib.validation import CONTROL_CHARS_MULTILINE_RE as _TEXT_CONTROL_RE
+from app.lib.validation import CONTROL_CHARS_RE as _CONTROL_RE
+from app.lib.validation import describe_errors, error_field, error_message
+from app.lib.validation import field_error as fail
+from app.lib.validation import require_str as _str
 
 ID = "telegram"
 
@@ -39,27 +44,13 @@ USERNAME_RE = re.compile(r"^@[A-Za-z][A-Za-z0-9_]{3,31}$")
 NUMERIC_RE = re.compile(r"^-?[0-9]+$")
 SAVED_ALIASES = {"me", "self", "saved", "saved messages"}
 _PHONE_SEPARATORS = re.compile(r"[\s\-().]")
-# C0 controls and DEL; for message text \t \n \r are allowed
-_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-_TEXT_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# _CONTROL_RE: C0 controls and DEL; _TEXT_CONTROL_RE (message text) allows \t \n \r
 
 register_field_messages({
     "telegram_invalid_code_format": "The code must be 5 or 6 digits",
     "telegram_invalid_chat": "Invalid chat id or @username",
     "telegram_invalid_phone_code_hash": "Invalid code request, request a new code",
 })
-
-
-def fail(code: str) -> PydanticCustomError:
-    return PydanticCustomError(code, FIELD_MESSAGES.get(code, code))
-
-
-def _str(v: Any) -> str:
-    if v is None:
-        raise fail("required")
-    if not isinstance(v, str):
-        raise fail("invalid")
-    return v
 
 
 # --------------------------------------------------------------------------- field rules
@@ -307,16 +298,11 @@ def tool_args(model: type[BaseModel], args: Any, required: tuple[str, ...] = ())
     """Validate AI tool arguments. A missing required key raises KeyError (the runner's
     "missing required argument" text); any other problem raises a 400 IntegrationError whose
     message the model sees as "<field>: <reason>"."""
-    if not isinstance(args, dict):
-        raise IntegrationError(400, f"{ID}_invalid_request", "arguments must be an object")
-    for key in required:
-        if args.get(key) is None:
-            raise KeyError(key)
-    try:
-        return model.model_validate(args)
-    except ValidationError as e:
-        parts = []
-        for err in e.errors():
-            field = ".".join(str(p) for p in err.get("loc", ())) or "arguments"
-            parts.append(f"{field}: {err.get('msg', 'invalid value')}")
-        raise IntegrationError(400, f"{ID}_invalid_request", "Invalid arguments — " + "; ".join(parts)) from None
+    return validate_tool_args(model, args, integration_id=ID, describe=_describe_tool_errors,
+                              prefix="Invalid arguments — ", not_object="arguments must be an object",
+                              required=required)
+
+
+_describe_tool_errors = partial(
+    describe_errors, field=partial(error_field, style="dotted", ctx="never"), message=error_message
+)

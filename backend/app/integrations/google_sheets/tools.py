@@ -1,57 +1,40 @@
 """AI tools over Google Sheets. Appending, updating and creating are gated: the user approves them first."""
 
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
 from app.ai.tools import Tool, fn_schema
-from app.integrations.errors import IntegrationError
+from app.integrations.base import make_tool_validator, validate_tool_args
 from app.integrations.google_sheets import client as gs
 from app.integrations.google_sheets import schemas as sc
 from app.integrations.google_sheets.client import ID
+from app.lib.validation import describe_errors, error_field, error_message
 
 SUMMARY_ROWS = 10
 SUMMARY_CELL = 40
 SUMMARY_LINE = 200
 
-
-def _field(err: dict) -> str:
-    ctx_field = (err.get("ctx") or {}).get("field")
-    if ctx_field:
-        return str(ctx_field)
-    loc = [str(p) for p in err.get("loc", ()) if isinstance(p, str)]
-    return loc[0] if loc else "arguments"
-
-
-def _error_text(e: ValidationError) -> str:
-    parts = []
-    for err in e.errors()[:5]:
-        if err.get("type") == "missing":
-            msg = "missing required argument"
-        elif err.get("type") == "extra_forbidden":
-            msg = "unknown argument"
-        else:
-            msg = err.get("msg") or "invalid value"
-        parts.append(f"{_field(err)}: {msg}")
-    return "; ".join(parts)
+# "<field>: <reason>" for at most 5 problems; the field is ctx.field or the top-level argument
+_error_text = partial(
+    describe_errors,
+    field=error_field,
+    message=partial(error_message, missing="missing required argument", extra="unknown argument"),
+    limit=5,
+)
 
 
 def parse_args(model: type[BaseModel], a: Any) -> Any:
     """The model's arguments through the same rules as the API. A failure is text for the model
     (an IntegrationError), never a call to Google."""
-    try:
-        return model.model_validate(a if isinstance(a, dict) else {})
-    except ValidationError as e:
-        raise IntegrationError(400, f"{ID}_invalid_request", _error_text(e)) from e
+    return validate_tool_args(model, a, integration_id=ID, describe=_error_text)
 
 
-def _validator(model: type[BaseModel]):
-    """`Tool(validate=...)`: the runner checks the args before the approval card (invalid args never make a
-    card) and again before the call; the card and the call then see the normalised values (trimmed id,
-    quoted tab name, RAW by default)."""
-    def validate(a: dict) -> dict:
-        return parse_args(model, a).model_dump(exclude_none=True)
-    return validate
+# `Tool(validate=...)`: the runner checks the args before the approval card (invalid args never make a
+# card) and again before the call; the card and the call then see the normalised values (trimmed id,
+# quoted tab name, RAW by default).
+_validator = make_tool_validator(parse_args, exclude_none=True)
 
 
 async def _list(uid: int, a: dict):

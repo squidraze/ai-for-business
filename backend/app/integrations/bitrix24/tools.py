@@ -1,33 +1,26 @@
 """AI tools over the Bitrix24 CRM. Every create / update / comment is gated: the user approves it first."""
 
-from typing import Callable
+from typing import Any, Callable
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from app.ai.tools import Tool, fn_schema
+from app.integrations.base import make_tool_validator, validate_tool_args
 from app.integrations.bitrix24 import client as bx
 from app.integrations.bitrix24 import schemas as s
 from app.integrations.bitrix24.client import ID
-from app.integrations.errors import IntegrationError
 
 
-def _args(model: type[BaseModel], a) -> BaseModel:
+def _args(model: type[BaseModel], a: Any) -> Any:
     """Validate the model's arguments with the same rules as the HTTP API. A bad value comes back
     to the model as text (`Error: … failed: phone: Enter a valid phone number`), with no portal call."""
-    if a is None:
-        a = {}
-    if not isinstance(a, dict):
-        raise IntegrationError(400, f"{ID}_invalid_request", "Arguments must be a JSON object")
-    try:
-        return model.model_validate(a)
-    except ValidationError as e:
-        raise IntegrationError(400, f"{ID}_invalid_request", s.describe_errors(e)) from None
+    return validate_tool_args(model, a, integration_id=ID, describe=s.describe_errors,
+                              none_is_empty=True, not_object="Arguments must be a JSON object")
 
 
-def _validator(model: type[BaseModel]) -> Callable[[dict], dict]:
-    """`Tool(validate=)`: runs before the approval card is built, so the card shows normalised values
-    (USD, +998901112233…) and invalid args never reach the user or the portal."""
-    return lambda a: _args(model, a).model_dump()
+# `Tool(validate=)`: runs before the approval card is built, so the card shows normalised values
+# (USD, +998901112233…) and invalid args never reach the user or the portal.
+_validator = make_tool_validator(_args)
 
 
 async def _list_deals(uid: int, a: dict):

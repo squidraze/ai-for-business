@@ -15,17 +15,31 @@ Formats, per https://docs.billz.io/en/ (checked 2026-11-30):
 
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError, model_validator
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, model_validator
 
-from app.integrations.errors import IntegrationError, register_field_messages
+from app.integrations.base import make_tool_validator, validate_tool_args
+from app.integrations.errors import register_field_messages
 from app.lib.errors import FIELD_MESSAGES
+from app.lib.validation import (
+    PHONE_CHARS_RE,
+    UUID_RE,
+    check_date_order,
+    check_max_span,
+    describe_errors,
+    error_field,
+    error_message,
+    has_unicode_control,
+    int_in,
+    normalize_uuid,
+    parse_number,
+)
+from app.lib.validation import field_error as fail
 
 SECRET_MIN = 8
 SECRET_MAX = 4096
@@ -43,9 +57,8 @@ PRODUCT_SALES_MAX = 100
 UZ_PREFIX = "998"
 
 _TZ = timezone(timedelta(hours=5))  # Tashkent, no DST (same as client.TZ)
-UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+# UUID_RE (any 8-4-4-4-12 hex, imported by client.py) comes from app.lib.validation
 _DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[T ][0-9:.]{0,15}(?:Z|[+-]\d{2}:?\d{2})?)?$")
-_PHONE_CHARS_RE = re.compile(r"^\+?[0-9 ()\-.]+$")
 _SECRET_RE = re.compile(r"^[\x21-\x7e]+$")  # printable ASCII, no spaces
 # letters of any script, combining marks, spaces and the punctuation real names use
 # (Uzbek Latin writes oʻ/gʻ with ʻ ʼ ' ’ or `).
@@ -61,16 +74,13 @@ register_field_messages({
 })
 
 
-def fail(code: str, field: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, FIELD_MESSAGES.get(code, code), {"field": field} if field else None)
-
-
 def today() -> date:
     return datetime.now(_TZ).date()
 
 
 def _has_control(v: str) -> bool:
-    return any(unicodedata.category(ch) in ("Cc", "Cf") for ch in v)
+    """Controls and format characters (zero-width, bidi marks)."""
+    return has_unicode_control(v, categories=("Cc", "Cf"))
 
 
 def _text(v: Any, max_len: int) -> str | None:
@@ -112,12 +122,7 @@ def check_secret(v: Any) -> str:
 def check_uuid(v: Any) -> str:
     if v is None or v == "":
         raise fail("required")
-    if not isinstance(v, str):
-        raise fail("billz_invalid_id")
-    v = v.strip()
-    if not UUID_RE.fullmatch(v):
-        raise fail("billz_invalid_id")
-    return v.lower()
+    return normalize_uuid(v, "billz_invalid_id")
 
 
 def search(v: Any) -> str | None:
@@ -158,38 +163,12 @@ def birth_date(v: Any) -> str | None:
     return d.isoformat() if d else None
 
 
-def int_in(lo: int, hi: int, default: int):
-    """An integer lo…hi (empty → default); digit strings and whole floats pass, bools don't."""
-    def check(v: Any) -> int:
-        if v is None or v == "":
-            return default
-        if isinstance(v, bool):
-            raise fail("invalid")
-        if isinstance(v, str) and re.fullmatch(r"\s*-?\d{1,9}\s*", v):
-            v = int(v)
-        elif isinstance(v, float) and v.is_integer():
-            v = int(v)
-        if not isinstance(v, int):
-            raise fail("invalid")
-        if not lo <= v <= hi:
-            raise fail("out_of_range")
-        return v
-    return check
-
-
 def number_in(lo: float, hi: float, default: float):
-    """A finite number lo…hi (empty → default)."""
+    """A finite number lo…hi (empty → default). Integers: app.lib.validation.int_in."""
     def check(v: Any) -> float:
         if v is None or v == "":
             return default
-        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
-            raise fail("invalid")
-        try:
-            f = float(v)
-        except ValueError:
-            raise fail("invalid")
-        if not math.isfinite(f):
-            raise fail("invalid")
+        f = parse_number(v)
         if not lo <= f <= hi:
             raise fail("out_of_range")
         return f
@@ -221,7 +200,7 @@ def phone(v: Any) -> str | None:
     if not isinstance(v, str):
         raise fail("invalid_phone")
     raw = v.strip()
-    if len(raw) > PHONE_RAW_MAX or not _PHONE_CHARS_RE.match(raw) or "+" in raw[1:]:
+    if len(raw) > PHONE_RAW_MAX or not PHONE_CHARS_RE.match(raw) or "+" in raw[1:]:
         raise fail("invalid_phone")
     digits = re.sub(r"\D", "", raw)
     if not raw.startswith("+"):
@@ -305,11 +284,8 @@ class _Period(BaseModel):
     @model_validator(mode="after")
     def _check_period(self):
         s, e = self.start_date, self.end_date
-        if s and e:
-            if s > e:
-                raise fail("billz_invalid_range", "end_date")
-            if (e - s).days + 1 > RANGE_MAX_DAYS:
-                raise fail("billz_range_too_long", "end_date")
+        check_date_order(s, e, "billz_invalid_range", field="end_date")
+        check_max_span(s, e, RANGE_MAX_DAYS, "billz_range_too_long", inclusive=True, field="end_date")
         return self
 
     def period(self) -> tuple[str | None, str | None]:
@@ -405,41 +381,20 @@ class NoArgs(_In):
 # ----------------------------------------------------------------------------- tool helper
 
 
-def _field_of(err: dict) -> str:
-    ctx_field = (err.get("ctx") or {}).get("field")
-    if ctx_field:
-        return str(ctx_field)
-    loc = [str(p) for p in err.get("loc", ()) if isinstance(p, str)]
-    return loc[0] if loc else "arguments"
-
-
-def _message_of(err: dict) -> str:
-    t = err.get("type", "")
-    if t == "missing":
-        return FIELD_MESSAGES["required"]
-    if t == "extra_forbidden":
-        return "unknown argument"
-    return FIELD_MESSAGES.get(t) or err.get("msg") or "invalid value"
-
-
 def parse_args(model: type[BaseModel], args: Any) -> Any:
-    """Validate AI tool arguments; on failure an IntegrationError whose text names each bad field.
+    """Validate AI tool arguments; on failure an IntegrationError whose text names each bad field
+    with the generic message of its code (at most 5, no repeats).
 
     Used as the tools' `validate=` hook (app.ai.tools.Tool.check), so the model gets
     "Error: invalid arguments for <tool>: phone_number: Enter a valid phone number. …"."""
-    try:
-        return model.model_validate(args if isinstance(args, dict) else {})
-    except ValidationError as e:
-        parts = []
-        for err in e.errors():
-            part = f"{_field_of(err)}: {_message_of(err)}"
-            if part not in parts:
-                parts.append(part)
-        raise IntegrationError(400, "billz_invalid_request", "; ".join(parts[:5])) from None
+    return validate_tool_args(model, args, integration_id="billz", describe=partial(
+        describe_errors,
+        field=error_field,
+        message=partial(error_message, missing=FIELD_MESSAGES["required"], extra="unknown argument", code_first=True),
+        limit=5,
+        dedupe=True,
+    ))
 
 
-def validator(model: type[BaseModel]):
-    """`Tool(validate=...)`: the args checked and normalised (phone in E.164, ISO dates, lowercase ids)."""
-    def validate(args: dict) -> dict:
-        return parse_args(model, args).model_dump(mode="json", exclude_none=True)
-    return validate
+# `Tool(validate=...)`: the args checked and normalised (phone in E.164, ISO dates, lowercase ids).
+validator = make_tool_validator(parse_args, mode="json", exclude_none=True)

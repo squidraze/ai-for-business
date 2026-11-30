@@ -1,6 +1,7 @@
 """AI tools over Gmail. Sending and replying are gated: the user approves them first."""
 
 from app.ai.tools import Tool, fn_schema
+from app.integrations.base import make_tool_validator
 from app.integrations.gmail import client as gm
 from app.integrations.gmail.client import ID
 from app.integrations.gmail.schemas import (
@@ -22,11 +23,7 @@ from app.integrations.gmail.schemas import (
 # validate once more, so a direct call can't skip the rules; normalised args pass unchanged.
 
 
-def _validator(model):
-    def validate(args: dict) -> dict:
-        return tool_args(model, args).model_dump(exclude_none=True)
-
-    return validate
+_validator = make_tool_validator(tool_args, exclude_none=True)
 
 
 async def _list_threads(uid: int, a: dict):

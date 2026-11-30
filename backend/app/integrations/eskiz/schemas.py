@@ -15,15 +15,15 @@ UUID (the request id of a send). No text length limit is documented; MAX_TEXT is
 from __future__ import annotations
 
 import re
-import unicodedata
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
+from functools import partial
 from typing import Annotated, Any
 
-from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 
+from app.integrations.base import make_tool_validator, validate_tool_args
 from app.integrations.errors import IntegrationError, register_field_messages
 from app.integrations.eskiz.client import (
     ID,
@@ -32,9 +32,19 @@ from app.integrations.eskiz.client import (
     TASHKENT,
     normalize_phone,
 )
-from app.lib.errors import FIELD_MESSAGES
+from app.lib.validation import (
+    EMAIL_MAX,
+    check_date_order,
+    check_email as _valid_email,
+    check_int,
+    check_max_span,
+    error_field,
+    error_message,
+    has_unicode_control,
+)
+from app.lib.validation import describe_errors as _describe_errors
+from app.lib.validation import field_error as fail
 
-EMAIL_MAX = 254
 PASSWORD_MAX = 256  # Eskiz documents no rule; generous, but bounded
 PHONE_MAX = 32  # "+998 (90) 123-45-67" and friends fit easily
 PHONES_RAW_MAX = 500  # entries before de-duplication (the distinct cap is MAX_BATCH)
@@ -42,7 +52,6 @@ PHONES_TEXT_MAX = 8000  # a comma/newline separated string of numbers
 SENDER_MAX = 20
 DAYS_MAX = 366
 PAGE_MAX = 1000
-RANGE_MAX = timedelta(days=366)
 EARLIEST = datetime(2015, 1, 1)  # Eskiz history never goes back further than this
 SMS_ID_MAX = 20
 
@@ -62,18 +71,8 @@ register_field_messages({
 })
 
 
-def fail(code: str, message: str | None = None, field: str | None = None) -> PydanticCustomError:
-    ctx = {"field": field} if field else None
-    return PydanticCustomError(code, message or FIELD_MESSAGES.get(code, code), ctx)
-
-
 def _has_control(value: str, allow_newline: bool = False) -> bool:
-    for ch in value:
-        if allow_newline and ch == "\n":
-            continue
-        if unicodedata.category(ch) == "Cc":
-            return True
-    return False
+    return has_unicode_control(value, allow="\n" if allow_newline else "")
 
 
 def _string(v: Any) -> str:
@@ -98,11 +97,7 @@ def check_email(v: Any) -> str:
         raise fail("required")
     if len(v) > EMAIL_MAX or _has_control(v):
         raise fail("invalid_email")
-    try:
-        validate_email(v, check_deliverability=False)
-    except EmailNotValidError:
-        raise fail("invalid_email")
-    return v
+    return _valid_email(v)
 
 
 def check_password(v: Any) -> str:
@@ -213,26 +208,12 @@ def check_sms_id(v: Any) -> str:
     return str(parsed)
 
 
-def _int_in(v: Any, lo: int, hi: int) -> int:
-    if isinstance(v, bool):
-        raise fail("invalid")
-    if isinstance(v, str) and re.fullmatch(r"\s*-?\d{1,9}\s*", v):
-        v = int(v)
-    elif isinstance(v, float) and v.is_integer():
-        v = int(v)
-    if not isinstance(v, int):
-        raise fail("invalid")
-    if not lo <= v <= hi:
-        raise fail("out_of_range", f"Must be between {lo} and {hi}")
-    return v
-
-
 def check_days(v: Any) -> int | None:
-    return None if v is None or v == "" else _int_in(v, 1, DAYS_MAX)
+    return check_int(v, 1, DAYS_MAX, default=None, range_message=f"Must be between 1 and {DAYS_MAX}")
 
 
 def check_page(v: Any) -> int:
-    return 1 if v is None or v == "" else _int_in(v, 1, PAGE_MAX)
+    return check_int(v, 1, PAGE_MAX, default=1, range_message=f"Must be between 1 and {PAGE_MAX}")
 
 
 def parse_date(v: Any) -> str | None:
@@ -306,10 +287,8 @@ class HistoryQuery(_Strict):
             end = to_datetime(self.end_date, end_of_day=True)
         else:
             end = datetime.now(TASHKENT).replace(tzinfo=None)
-        if start > end:
-            raise fail("eskiz_date_range", field="start_date")
-        if end - start > RANGE_MAX:
-            raise fail("eskiz_range_too_long", field="start_date")
+        check_date_order(start, end, "eskiz_date_range", field="start_date")
+        check_max_span(start, end, DAYS_MAX, "eskiz_range_too_long", field="start_date")
         return self
 
 
@@ -342,40 +321,26 @@ class SendBatchArgs(_Strict):
 
 def describe_errors(e: ValidationError) -> str:
     """'phone: '12345' is not a valid Uzbek mobile number…; text: …' — for the model."""
-    parts = []
-    for err in e.errors():
-        ctx_field = (err.get("ctx") or {}).get("field")
-        loc = ctx_field or ".".join(str(p) for p in err.get("loc", ())) or "arguments"
-        if err.get("type") == "extra_forbidden":
-            parts.append(f"{loc}: unexpected argument")
-        elif err.get("type") == "missing":
-            parts.append(f"{loc}: required")
-        else:
-            parts.append(f"{loc}: {err.get('msg')}")
-    return "; ".join(parts[:10])
+    return _describe_errors(
+        e,
+        field=partial(error_field, style="dotted"),
+        message=partial(error_message, missing="required", extra="unexpected argument"),
+        limit=10,
+    )
 
 
 def parse_args(model: type[BaseModel], args: Any):
     """Validate a tool's arguments; a failure is an IntegrationError whose text the model sees."""
-    if not isinstance(args, dict):
-        raise IntegrationError(400, f"{ID}_invalid_request", "Invalid arguments: expected an object")
-    try:
-        return model.model_validate(args)
-    except ValidationError as e:
-        raise IntegrationError(400, f"{ID}_invalid_request", f"Invalid arguments: {describe_errors(e)}") from e
+    return validate_tool_args(model, args, integration_id=ID, describe=describe_errors,
+                              prefix="Invalid arguments: ", not_object="Invalid arguments: expected an object")
 
 
-def validator(model: type[BaseModel]):
-    """`Tool(validate=...)`: the model's args → normalised args (phones as 998XXXXXXXXX, text
-    trimmed, defaults dropped). Raises IntegrationError('<field>: <reason>') when invalid."""
+def _parse_bare(model: type[BaseModel], args: Any):
+    """`parse_args` without the "Invalid arguments: " prefix (the runner adds its own)."""
+    return validate_tool_args(model, args, integration_id=ID, describe=describe_errors,
+                              not_object="expected an object")
 
-    def validate(args: dict) -> dict:
-        if not isinstance(args, dict):
-            raise IntegrationError(400, f"{ID}_invalid_request", "expected an object")
-        try:
-            parsed = model.model_validate(args)
-        except ValidationError as e:
-            raise IntegrationError(400, f"{ID}_invalid_request", describe_errors(e)) from e
-        return parsed.model_dump(exclude_none=True)
 
-    return validate
+# `Tool(validate=...)`: the model's args → normalised args (phones as 998XXXXXXXXX, text
+# trimmed, defaults dropped). Raises IntegrationError('<field>: <reason>') when invalid.
+validator = make_tool_validator(_parse_bare, exclude_none=True)

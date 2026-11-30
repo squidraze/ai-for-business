@@ -23,10 +23,12 @@ import re
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
-from pydantic_core import PydanticCustomError
 
 from app.integrations.errors import register_field_messages
-from app.lib.errors import FIELD_MESSAGES
+from app.lib.validation import CONTROL_CHARS_MULTILINE_RE as _CELL_CONTROL
+from app.lib.validation import CONTROL_CHARS_RE as _CONTROL
+from app.lib.validation import field_error as fail
+from app.lib.validation import int_in, require_str
 
 # --------------------------------------------------------------------------- limits
 
@@ -67,22 +69,12 @@ register_field_messages({
     "google_sheets_invalid_page_token": "Invalid page token",
 })
 
-# C0 controls and DEL; tabs/newlines are allowed only inside cell text
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_CELL_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# _CONTROL: C0 controls and DEL; _CELL_CONTROL lets tabs/newlines through (only inside cell text)
 _PAGE_TOKEN_RE = re.compile(r"^[\x21-\x7e]+$")
 
 
-def fail(code: str, field: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, FIELD_MESSAGES.get(code, code), {"field": field} if field else None)
-
-
 def _text(v: Any) -> str:
-    if v is None:
-        raise fail("required")
-    if not isinstance(v, str):
-        raise fail("invalid")
-    return v.strip()
+    return require_str(v).strip()
 
 
 def _bounded(v: Any, max_len: int, *, required: bool = True) -> str:
@@ -287,30 +279,10 @@ OptionalRows = Annotated[list[list[Any]] | None, BeforeValidator(lambda v: None 
 ValueInput = Annotated[Literal["RAW", "USER_ENTERED"], BeforeValidator(check_value_input)]
 
 
-def _int_in(lo: int, hi: int):
-    def check(v: Any) -> int:
-        # bools are ints in Python; "5" from a query string is fine, 5.5 / "x" are not
-        if isinstance(v, bool):
-            raise fail("invalid")
-        if isinstance(v, str):
-            if not re.fullmatch(r"\s*-?\d{1,9}\s*", v):
-                raise fail("invalid")
-            v = int(v)
-        if isinstance(v, float):
-            if not v.is_integer():
-                raise fail("invalid")
-            v = int(v)
-        if not isinstance(v, int):
-            raise fail("invalid")
-        if not lo <= v <= hi:
-            raise fail("out_of_range")
-        return v
-    return BeforeValidator(check)
-
-
-PageSize = Annotated[int, _int_in(1, PAGE_SIZE_MAX)]
-ReadRows = Annotated[int, _int_in(1, READ_ROWS_MAX)]
-PreviewRows = Annotated[int, _int_in(1, PREVIEW_ROWS_MAX)]
+# bools are ints in Python; "5" from a query string is fine, 5.5 / "x" / null are not
+PageSize = Annotated[int, BeforeValidator(int_in(1, PAGE_SIZE_MAX))]
+ReadRows = Annotated[int, BeforeValidator(int_in(1, READ_ROWS_MAX))]
+PreviewRows = Annotated[int, BeforeValidator(int_in(1, PREVIEW_ROWS_MAX))]
 
 _STRICT = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

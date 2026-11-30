@@ -11,18 +11,26 @@ Limits from the API v5 docs where they exist (a note is 1–2000 characters, lis
 
 from __future__ import annotations
 
-import math
 import re
 from datetime import date
 from typing import Annotated, Any
 
-from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
-from pydantic_core import PydanticCustomError
 
+from app.integrations.base import make_tool_validator
 from app.integrations.errors import register_field_messages
-from app.lib.errors import FIELD_MESSAGES
 from app.lib.url_guard import UnsafeUrl, parse_public_url
+from app.lib.validation import (
+    EMAIL_MAX,
+    check_email as _valid_email,
+    check_int,
+    clean_text as _text,
+    error_loc,
+    numeric_id_re,
+    parse_number,
+    phone_digits,
+)
+from app.lib.validation import field_error as fail
 
 URL_MAX = 300
 KEY_MIN = 16
@@ -32,7 +40,6 @@ NUMBER_MAX = 40
 CODE_MAX = 64  # status / site codes
 QUERY_MAX = 255
 NAME_MAX = 100
-EMAIL_MAX = 254
 PHONE_RAW_MAX = 32
 PHONE_DIGITS_MIN = 5
 PHONE_DIGITS_MAX = 15  # E.164
@@ -47,12 +54,9 @@ PAGE_MAX = 1000
 
 # RetailCRM generates keys of letters and digits; allow `_` / `-` too, never spaces or other symbols.
 KEY_RE = re.compile(rf"^[A-Za-z0-9_-]{{{KEY_MIN},{KEY_MAX}}}$")
-_ID_RE = re.compile(rf"^[1-9][0-9]{{0,{ID_MAX_DIGITS - 1}}}$")
+_ID_RE = numeric_id_re(ID_MAX_DIGITS)
 _CODE_RE = re.compile(rf"^[A-Za-z0-9_-]{{1,{CODE_MAX}}}$")
 _NUMBER_RE = re.compile(rf"^[0-9A-Za-zА-Яа-яЁё_./#-]{{1,{NUMBER_MAX}}}$")
-_PHONE_RE = re.compile(r"^\+?[0-9 ().-]+$")
-_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
-_CTRL_MULTILINE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keeps \t \n \r
 
 register_field_messages({
     "retailcrm_invalid_url": "Enter your RetailCRM address, e.g. https://name.retailcrm.ru",
@@ -65,31 +69,9 @@ register_field_messages({
 })
 
 
-def fail(code: str, message: str | None = None, field: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, message or FIELD_MESSAGES.get(code, code), {"field": field} if field else None)
-
-
 # ----------------------------------------------------------------------------- scalar rules
-
-
-def _text(v: Any, max_len: int, *, required: bool = False, multiline: bool = False) -> str | None:
-    """Strip; empty → None (or `required`); no control characters; at most `max_len` characters."""
-    if v is None:
-        if required:
-            raise fail("required")
-        return None
-    if not isinstance(v, str):
-        raise fail("invalid", "Must be a string")
-    v = v.strip()
-    if not v:
-        if required:
-            raise fail("required")
-        return None
-    if (_CTRL_MULTILINE_RE if multiline else _CTRL_RE).search(v):
-        raise fail("control_chars")
-    if len(v) > max_len:
-        raise fail("too_long", f"At most {max_len} characters")
-    return v
+# `_text` is app.lib.validation.clean_text: strip; empty → None (or `required`); no control
+# characters; at most `max_len` characters.
 
 
 def check_id(v: Any) -> str:
@@ -142,23 +124,13 @@ def check_phone(v: Any) -> str | None:
     v = _text(v, PHONE_RAW_MAX)
     if v is None:
         return None
-    if not _PHONE_RE.match(v):
-        raise fail("invalid_phone")
-    digits = re.sub(r"\D", "", v)
-    if not PHONE_DIGITS_MIN <= len(digits) <= PHONE_DIGITS_MAX:
-        raise fail("invalid_phone")
+    digits = phone_digits(v, min_digits=PHONE_DIGITS_MIN, max_digits=PHONE_DIGITS_MAX)
     return ("+" if v.startswith("+") else "") + digits
 
 
 def check_email(v: Any) -> str | None:
     v = _text(v, EMAIL_MAX)
-    if v is None:
-        return None
-    try:
-        validate_email(v, check_deliverability=False)
-    except EmailNotValidError:
-        raise fail("invalid_email") from None
-    return v
+    return None if v is None else _valid_email(v)
 
 
 def check_date(v: Any) -> str | None:
@@ -175,17 +147,8 @@ def check_date(v: Any) -> str | None:
 
 
 def _number(v: Any) -> float:
-    if isinstance(v, bool):
-        raise fail("invalid", "Must be a number")
-    if isinstance(v, str):
-        v = v.strip().replace(",", ".")
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        raise fail("invalid", "Must be a number") from None
-    if not math.isfinite(f):
-        raise fail("invalid", "Must be a finite number")
-    return f
+    return parse_number(v, decimal_comma=True, invalid_message="Must be a number",
+                        nonfinite_message="Must be a finite number")
 
 
 def check_quantity(v: Any) -> float:
@@ -207,19 +170,8 @@ def check_price(v: Any) -> float | None:
 
 
 def check_page(v: Any) -> int:
-    if v is None or v == "":
-        return 1
-    if isinstance(v, bool):
-        raise fail("invalid", "Must be a whole number")
-    if isinstance(v, float) and v.is_integer():
-        v = int(v)
-    if isinstance(v, str) and re.fullmatch(r"\s*-?\d{1,9}\s*", v):
-        v = int(v)
-    if not isinstance(v, int):
-        raise fail("invalid", "Must be a whole number")
-    if not 1 <= v <= PAGE_MAX:
-        raise fail("out_of_range", f"Page must be 1 to {PAGE_MAX}")
-    return v
+    return check_int(v, 1, PAGE_MAX, default=1, invalid_message="Must be a whole number",
+                     range_message=f"Page must be 1 to {PAGE_MAX}")
 
 
 def check_statuses(v: Any) -> list[str] | None:
@@ -414,10 +366,10 @@ class CreateCustomerArgs(_Args):
 def _problems(e: ValidationError) -> tuple[list[str], list[str]]:
     """(missing argument names, "<loc>: <message>" parts). Never echoes the offending values."""
     errs = e.errors(include_input=False, include_url=False)
-    missing = [".".join(str(p) for p in err["loc"]) for err in errs if err.get("type") == "missing"]
+    missing = [error_loc(err) for err in errs if err.get("type") == "missing"]
     parts = []
     for err in errs[:8]:
-        loc = ".".join(str(p) for p in err.get("loc", ())) or "arguments"
+        loc = error_loc(err) or "arguments"
         msg = err.get("msg") or "invalid value"
         if err.get("type") == "too_long" and isinstance(err.get("ctx"), dict) and "max_length" in err["ctx"]:
             msg = f"At most {err['ctx']['max_length']} entries"
@@ -433,17 +385,17 @@ def tool_args_error(e: ValidationError) -> str:
     return ("Error: invalid arguments — " + "; ".join(parts) + ".")[:1500]
 
 
-def validator_for(model: type[BaseModel]):
-    """`Tool(validate=...)`: normalised args, or KeyError (missing) / ValueError (invalid) with a clear message.
-    The runner calls it before the approval card is built, so a card always shows checked values."""
+def _checked(model: type[BaseModel], args: Any) -> BaseModel:
+    """The args through `model`, or KeyError (all problems are missing keys) / ValueError (anything else)."""
+    try:
+        return model.model_validate(args if isinstance(args, dict) else {})
+    except ValidationError as e:
+        missing, parts = _problems(e)
+        if missing:
+            raise KeyError(", ".join(missing)) from None
+        raise ValueError("; ".join(parts)[:1400]) from None
 
-    def validate(args: dict) -> dict:
-        try:
-            return model.model_validate(args if isinstance(args, dict) else {}).model_dump(exclude_none=True)
-        except ValidationError as e:
-            missing, parts = _problems(e)
-            if missing:
-                raise KeyError(", ".join(missing)) from None
-            raise ValueError("; ".join(parts)[:1400]) from None
 
-    return validate
+# `Tool(validate=...)`: normalised args, or KeyError (missing) / ValueError (invalid) with a clear message.
+# The runner calls it before the approval card is built, so a card always shows checked values.
+validator_for = make_tool_validator(_checked, exclude_none=True)

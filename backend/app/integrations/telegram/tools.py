@@ -4,6 +4,7 @@ Arguments come from the model and are checked by the models in schemas.py before
 argument comes back to the model as text ("Invalid arguments — chat: ..."), never as a provider call."""
 
 from app.ai.tools import Tool, fn_schema
+from app.integrations.base import make_tool_validator
 from app.integrations.telegram import client as tg
 from app.integrations.telegram.client import ID
 from app.integrations.telegram.schemas import (
@@ -39,13 +40,9 @@ async def _send_message(uid: int, a: dict):
     return await tg.send_message(uid, args.chat, args.text, reply_to_id=args.reply_to_id)
 
 
-def _validator(model, required: tuple[str, ...] = ()):
-    """Tool.validate: the same checks as the impl, run before the approval card is built."""
-
-    def check(a: dict) -> dict:
-        return tool_args(model, a, required=required).model_dump(exclude_none=True)
-
-    return check
+# Tool.validate: the same checks as the impl, run before the approval card is built.
+# `_validator(Model, ("chat", "text"))` — the extra argument is tool_args' `required`.
+_validator = make_tool_validator(tool_args, exclude_none=True)
 
 
 def _sum_send(a: dict) -> tuple[str, str]:

@@ -13,15 +13,29 @@ from POST /security/token is 40 lowercase hex characters (we accept a wider safe
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date
+from functools import partial
 from typing import Annotated, Any, Literal
 
-from email_validator import EmailNotValidError, validate_email
-from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError, model_validator
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, model_validator
 
-from app.integrations.errors import IntegrationError, register_field_messages
-from app.lib.errors import FIELD_MESSAGES
+from app.integrations.base import make_tool_validator, validate_tool_args
+from app.integrations.errors import register_field_messages
+from app.lib.validation import (
+    EMAIL_MAX,
+    check_date_order,
+    check_email as _valid_email,
+    check_max_span,
+    clean_text as _text,
+    describe_errors,
+    error_field,
+    error_message,
+    normalize_uuid,
+    parse_iso_day as _parse_day,
+    parse_number,
+    phone_digits,
+)
+from app.lib.validation import field_error as fail
 
 ID = "moysklad"
 
@@ -33,7 +47,6 @@ NAME_MAX = 255
 PHONE_MAX = 32
 PHONE_DIGITS_MIN = 5
 PHONE_DIGITS_MAX = 15
-EMAIL_MAX = 254
 ADDRESS_MAX = 255
 DESCRIPTION_MAX = 4096
 POSITIONS_MAX = 100
@@ -46,13 +59,8 @@ COMPANY_TYPES = ("legal", "entrepreneur", "individual", "legalUZ", "entrepreneur
 ASSORTMENT_TYPES = ("product", "variant", "service", "bundle")
 PERIODS = ("day", "week", "month")
 
-_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
-UUID_PATTERN = _UUID_RE.pattern
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
-_PHONE_RE = re.compile(r"^\+?[0-9 ()\-.]+$")
 _DIGITS_RE = re.compile(r"^[0-9]+$")
-_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-_CONTROL_MULTILINE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keeps \t \n \r
 
 register_field_messages({
     f"{ID}_invalid_token": "This doesn't look like a МойСклад access token",
@@ -63,31 +71,9 @@ register_field_messages({
 })
 
 
-def fail(code: str, message: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, message or FIELD_MESSAGES.get(code, code))
-
-
 # ----------------------------------------------------------------------------- primitive rules
-
-
-def _text(v: Any, max_len: int, *, required: bool = False, multiline: bool = False) -> str | None:
-    """Strip; empty → None (or `required`); reject control characters and over-long values."""
-    if v is None:
-        if required:
-            raise fail("required")
-        return None
-    if not isinstance(v, str):
-        raise fail("invalid", "Must be a string")
-    v = v.strip()
-    if not v:
-        if required:
-            raise fail("required")
-        return None
-    if (_CONTROL_MULTILINE_RE if multiline else _CONTROL_RE).search(v):
-        raise fail("control_chars")
-    if len(v) > max_len:
-        raise fail("too_long", f"At most {max_len} characters")
-    return v
+# `_text` is app.lib.validation.clean_text: strip; empty → None (or `required`); reject control
+# characters and over-long values.
 
 
 def check_token(v: Any) -> str:
@@ -100,9 +86,7 @@ def check_token(v: Any) -> str:
 
 
 def check_uuid(v: Any) -> str:
-    if not isinstance(v, str) or not _UUID_RE.match(v.strip()):
-        raise fail(f"{ID}_invalid_id")
-    return v.strip().lower()
+    return normalize_uuid(v, f"{ID}_invalid_id")
 
 
 def search_query(v: Any) -> str | None:
@@ -123,20 +107,13 @@ def check_phone(v: Any) -> str | None:
     v = _text(v, PHONE_MAX)
     if v is None:
         return None
-    digits = re.sub(r"\D", "", v)
-    if not _PHONE_RE.match(v) or not (PHONE_DIGITS_MIN <= len(digits) <= PHONE_DIGITS_MAX):
-        raise fail("invalid_phone")
-    return v
+    phone_digits(v, min_digits=PHONE_DIGITS_MIN, max_digits=PHONE_DIGITS_MAX)
+    return v  # kept as typed
 
 
 def check_email(v: Any) -> str | None:
     v = _text(v, EMAIL_MAX)
-    if v is None:
-        return None
-    try:
-        return validate_email(v, check_deliverability=False).normalized
-    except EmailNotValidError:
-        raise fail("invalid_email")
+    return None if v is None else _valid_email(v, normalize=True)
 
 
 def check_inn(v: Any) -> str | None:
@@ -190,16 +167,7 @@ def check_offset(v: Any) -> int:
 
 
 def _number(v: Any) -> float:
-    if isinstance(v, bool) or v is None:
-        raise fail("invalid", "Must be a number")
-    if isinstance(v, str):
-        try:
-            v = float(v.strip().replace(",", "."))
-        except ValueError:
-            raise fail("invalid", "Must be a number")
-    if not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
-        raise fail("invalid", "Must be a number")
-    return float(v)
+    return parse_number(v, decimal_comma=True, invalid_message="Must be a number")
 
 
 def check_quantity(v: Any) -> float:
@@ -216,12 +184,6 @@ def check_price(v: Any) -> float | None:
     if not 0 <= v <= PRICE_MAX:
         raise fail("out_of_range", f"Must be between 0 and {PRICE_MAX}")
     return round(v, 2)
-
-
-def _parse_day(v: str) -> date:
-    if len(v) == 10:
-        return date.fromisoformat(v)
-    return datetime.fromisoformat(v.replace("Z", "+00:00")).date()
 
 
 def check_date(v: Any) -> str | None:
@@ -247,15 +209,14 @@ def check_period(v: Any) -> str:
 
 
 def _check_range(date_from: str | None, date_to: str | None, max_days: int | None) -> None:
+    """Errors are reported on date_from (the 422 handler reads ctx.field)."""
     start = _parse_day(date_from) if date_from else None
     end = _parse_day(date_to) if date_to else None
-    if start and end and start > end:
-        raise fail(f"{ID}_date_order")
+    check_date_order(start, end, f"{ID}_date_order", field="date_from")
     if max_days is not None:
         start = start or (end or date.today())
         end = end or date.today()
-        if start <= end and (end - start).days > max_days:
-            raise fail(f"{ID}_range_too_long")
+        check_max_span(start, end, max_days, f"{ID}_range_too_long", field="date_from")
 
 
 Token = Annotated[str, BeforeValidator(check_token)]
@@ -303,10 +264,7 @@ class ListOrdersArgs(BaseModel):
 
     @model_validator(mode="after")
     def _range(self):
-        try:
-            _check_range(self.date_from, self.date_to, None)
-        except PydanticCustomError as e:
-            raise _at("date_from", e)
+        _check_range(self.date_from, self.date_to, None)
         return self
 
 
@@ -322,10 +280,7 @@ class SalesReportArgs(BaseModel):
 
     @model_validator(mode="after")
     def _range(self):
-        try:
-            _check_range(self.date_from, self.date_to, REPORT_MAX_DAYS)
-        except PydanticCustomError as e:
-            raise _at("date_from", e)
+        _check_range(self.date_from, self.date_to, REPORT_MAX_DAYS)
         return self
 
 
@@ -350,9 +305,9 @@ class CreateCounterpartyArgs(BaseModel):
     @model_validator(mode="after")
     def _inn_fits_type(self):
         if self.inn and len(self.inn) not in INN_LENGTHS[self.company_type]:
-            raise _at("inn", fail(f"{ID}_invalid_inn", "Tax id length "
-                                  f"{len(self.inn)} does not fit company_type {self.company_type or 'legal'}: "
-                                  f"expected {' or '.join(map(str, INN_LENGTHS[self.company_type]))} digits"))
+            raise fail(f"{ID}_invalid_inn", "Tax id length "
+                       f"{len(self.inn)} does not fit company_type {self.company_type or 'legal'}: "
+                       f"expected {' or '.join(map(str, INN_LENGTHS[self.company_type]))} digits", field="inn")
         return self
 
 
@@ -389,42 +344,16 @@ class CreateOrderArgs(BaseModel):
 # ----------------------------------------------------------------------------- helpers
 
 
-def _at(field: str, err: PydanticCustomError) -> PydanticCustomError:
-    """A model-level error reported on one field (the 422 handler reads ctx.field)."""
-    return PydanticCustomError(err.type, err.message(), {"field": field})
-
-
-def _loc(loc: tuple) -> str:
-    out = ""
-    for part in loc:
-        if isinstance(part, int):
-            out += f"[{part}]"
-        else:
-            out += ("." if out else "") + str(part)
-    return out
-
-
 def parse_tool_args(model: type[BaseModel], args: Any) -> BaseModel:
-    """Validate a tool's arguments; a bad one comes back to the model as text, with no provider call."""
-    try:
-        return model.model_validate(args if args is not None else {})
-    except ValidationError as e:
-        parts = []
-        for err in e.errors(include_url=False)[:5]:
-            field = (err.get("ctx") or {}).get("field") or _loc(tuple(err.get("loc") or ())) or "arguments"
-            msg = err.get("msg") or "invalid"
-            if err.get("type") == "missing":
-                msg = "required"
-            parts.append(f"{field}: {msg}")
-        raise IntegrationError(400, f"{ID}_invalid_request", "; ".join(parts)) from None
+    """Validate a tool's arguments; a bad one comes back to the model as text, with no provider call.
+    Fields are named like `positions[0].quantity`; at most 5 problems."""
+    return validate_tool_args(
+        model, args, integration_id=ID, none_is_empty=True, coerce_not_object=False,
+        describe=partial(describe_errors, field=partial(error_field, style="indexed"),
+                         message=partial(error_message, missing="required", fallback="invalid"), limit=5),
+    )
 
 
-
-def tool_validator(model: type[BaseModel]):
-    """`Tool(validate=...)`: checks the model's args before the approval card / the call and returns them
-    normalised (stripped, typed, defaults filled) so the card shows exactly what will be sent."""
-
-    def validate(args: dict) -> dict:
-        return parse_tool_args(model, args).model_dump(exclude_none=True)
-
-    return validate
+# `Tool(validate=...)`: checks the model's args before the approval card / the call and returns them
+# normalised (stripped, typed, defaults filled) so the card shows exactly what will be sent.
+tool_validator = make_tool_validator(parse_tool_args, exclude_none=True)

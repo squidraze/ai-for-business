@@ -13,25 +13,33 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Any, Literal
 
-from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError, model_validator
-from pydantic_core import PydanticCustomError
 
 from app.integrations.errors import register_field_messages
 from app.lib.errors import FIELD_MESSAGES
 from app.lib.url_guard import UnsafeUrl, parse_public_url
+from app.lib.validation import (
+    EMAIL_MAX,
+    check_email,
+    clean_text,
+    error_field,
+    error_message,
+    numeric_id_re,
+    parse_iso_day,
+)
+from app.lib.validation import describe_errors as _describe_errors
+from app.lib.validation import field_error as fail
 
 TITLE_MAX = 255
 NAME_MAX = 100
 QUERY_MAX = 100
 COMMENT_MAX = 10_000  # timeline comments and COMMENTS / DESCRIPTION fields
-EMAIL_MAX = 254
 START_MAX = 1_000_000  # paging offset; Bitrix pages by 50
 AMOUNT_MAX = 1e13  # 10 trillion: enough for UZS
-ID_RE = re.compile(r"^[1-9][0-9]{0,17}$")
+ID_RE = numeric_id_re(18)
 CATEGORY_RE = re.compile(r"^[0-9]{1,9}$")
 STAGE_RE = re.compile(r"^[A-Za-z0-9_:-]{1,50}$")  # NEW, C3:PREPARATION, C1:UC_AB12CD
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")  # ISO 4217
@@ -41,8 +49,6 @@ PHONE_RE = re.compile(r"^\+?[0-9]{7,15}$")  # E.164: at most 15 digits
 WEBHOOK_PATH_RE = re.compile(r"^/rest/([1-9][0-9]{0,9})/([A-Za-z0-9_-]{8,64})/?$")
 # the sample call people paste whole: .../rest/1/abc/profile.json?x=1 → .../rest/1/abc/
 _METHOD_SUFFIX_RE = re.compile(r"(/rest/[0-9]+/[A-Za-z0-9_-]+)/[A-Za-z0-9_.]+\.json(\?[^#]*)?$", re.I)
-_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
-_CTRL_MULTILINE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keeps \t \n \r
 
 FIELD_CODES = {
     "bitrix24_invalid_webhook": "Paste the inbound webhook address: https://<portal>/rest/<id>/<code>/",
@@ -51,10 +57,6 @@ FIELD_CODES = {
     "bitrix24_invalid_currency": "Use a 3-letter currency code, e.g. UZS or USD",
 }
 register_field_messages(FIELD_CODES)
-
-
-def fail(code: str, message: str | None = None) -> PydanticCustomError:
-    return PydanticCustomError(code, message or FIELD_MESSAGES.get(code, code))
 
 
 # ----------------------------------------------------------------------------- webhook URL
@@ -92,22 +94,8 @@ def _webhook(v: Any) -> str:
 
 
 def _text(v: Any, *, max_len: int, required: bool, multiline: bool = False) -> str | None:
-    if v is None:
-        if required:
-            raise fail("required")
-        return None
-    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
-        raise fail("invalid")
-    s = str(v).strip()
-    if not s:
-        if required:
-            raise fail("required")
-        return None
-    if (_CTRL_MULTILINE_RE if multiline else _CTRL_RE).search(s):
-        raise fail("control_chars")
-    if len(s) > max_len:
-        raise fail("too_long", f"At most {max_len} characters")
-    return s
+    # numbers pass as text: the model may send a phone or a title as 998901112233 / 2026
+    return clean_text(v, max_len, required=required, multiline=multiline, numbers=True, type_message=None)
 
 
 def text(max_len: int, *, required: bool = False, multiline: bool = False):
@@ -187,11 +175,7 @@ def _email(v: Any) -> str | None:
     s = _text(v, max_len=EMAIL_MAX, required=False)
     if s is None:
         return None
-    try:
-        validate_email(s, check_deliverability=False)
-    except EmailNotValidError:
-        raise fail("invalid_email")
-    return s
+    return check_email(s)
 
 
 def _deadline(v: Any) -> str | None:
@@ -199,7 +183,7 @@ def _deadline(v: Any) -> str | None:
     if s is None:
         return None
     try:
-        parsed: date | datetime = date.fromisoformat(s) if len(s) == 10 else datetime.fromisoformat(s)
+        parsed = parse_iso_day(s)
     except ValueError:
         raise fail("invalid_date", "Use an ISO 8601 date-time, e.g. 2026-11-25T18:00:00+05:00")
     if not 2000 <= parsed.year <= 2100:
@@ -375,16 +359,9 @@ class CreateTaskArgs(_Args):
 
 def describe_errors(e: ValidationError) -> str:
     """`field: message; field: message` for the model (never echoes the raw value)."""
-    parts = []
-    for err in e.errors(include_input=False):
-        loc = ".".join(str(p) for p in err.get("loc", ()))
-        t = err.get("type", "")
-        if t == "missing":
-            msg = FIELD_MESSAGES["required"]
-        elif t == "literal_error":
-            msg = err.get("msg", "Invalid value")
-        else:
-            msg = err.get("msg") or FIELD_MESSAGES.get(t, "Invalid value")
-        parts.append(f"{loc}: {msg}" if loc else msg)
-    return "; ".join(parts) or "Invalid arguments"
+    return _describe_errors(
+        e,
+        field=partial(error_field, style="dotted", ctx="never", default=""),
+        message=partial(error_message, missing=FIELD_MESSAGES["required"], fallback="Invalid value"),
+    ) or "Invalid arguments"
 
