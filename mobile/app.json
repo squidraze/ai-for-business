@@ -52,6 +52,20 @@
     "scheme": "forbusiness",
     "experiments": {
       "typedRoutes": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "cbf82f5a-ec0e-419f-9542-348859dda584"
+      }
+    },
+    "owner": "sardorvs",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/cbf82f5a-ec0e-419f-9542-348859dda584",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

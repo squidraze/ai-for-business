@@ -16,6 +16,7 @@ import { FadeSwitch } from '@/components/FadeSwitch';
 import { SplashSkeleton } from '@/components/Skeleton';
 import { AuthProvider, useAuth } from '@/features/auth';
 import { usePushNotifications } from '@/features/notifications';
+import { UpdatePrompt } from '@/features/updates';
 import { RETRY_DELAY_MS, shouldRetryRequest } from '@/lib/api';
 import { useColors } from '@/lib/theme';
 
@@ -137,6 +138,7 @@ export default function RootLayout() {
           <AuthProvider>
             <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
             <RootStack />
+            <UpdatePrompt />
           </AuthProvider>
         </ThemeProvider>
       </QueryClientProvider>

@@ -69,3 +69,9 @@ export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
 
 /** How often the Tasks tab badge (runs waiting for approval) refreshes while the app is open, in ms. */
 export const PENDING_POLL_MS = positiveInt(process.env.EXPO_PUBLIC_PENDING_POLL_MS, 60_000);
+
+/**
+ * Min gap between OTA update checks when the app returns to the foreground, in ms.
+ * expo-updates also checks once at every cold start on its own.
+ */
+export const UPDATE_CHECK_INTERVAL_MS = positiveInt(process.env.EXPO_PUBLIC_UPDATE_CHECK_INTERVAL_MS, 900_000);

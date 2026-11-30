@@ -66,6 +66,9 @@ npx expo run:android           # соберёт и поставит прилож
 - `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME` — только для iOS-сборки (`mobile/app.config.js` добавляет плагин Google Sign-In, только если схема задана). Вход через Apple есть только на iOS.
 - `EXPO_PUBLIC_STATE_FADE_MS` (800) и `EXPO_PUBLIC_SKELETON_SHIMMER_MS` (1200) — длительность перехода между состояниями экрана и период «блика» скелетона.
 - `EXPO_PUBLIC_PENDING_POLL_MS` (60000) — как часто, пока приложение открыто, обновляется бейдж вкладки «Задачи» (запуски, ждущие подтверждения).
+- `EXPO_PUBLIC_UPDATE_CHECK_INTERVAL_MS` (900000), `APP_UPDATES_CHANNEL` (`preview`) — OTA-обновления.
+
+**OTA-обновления (expo-updates).** Правки JS, текстов и веб-чата доходят до установленных релизных сборок без стора: `cd mobile && npm run update:preview` (или автоматически из CI при push в `main`/`prod`). Нативные изменения — только новой сборкой с поднятой `version` в `app.json`. Подробно: [docs/mobile/ota-updates.md](docs/mobile/ota-updates.md).
 
 **Push-уведомления (задачи по расписанию).** Приложение берёт нативный FCM-токен устройства и регистрирует его на бэкенде (`POST /api/v1/notifications/devices`); бэкенд шлёт пуши через FCM HTTP v1 напрямую, без сервиса Expo. Для этого нужен файл Firebase:
 Firebase Console → проект → Add app → Android, пакет `ai.forbusiness.demo` → скачать `google-services.json` и положить в `mobile/google-services.json`, затем пересобрать (`npx expo prebuild --clean && npx expo run:android`). Файл не секретный по документации Firebase, но пока не коммитится (`mobile/.gitignore`). Без него приложение собирается и работает, просто не получает токен (в логе одно предупреждение `[push]`). Разрешение на уведомления спрашивается после входа; статус и переход в настройки — в Профиле.

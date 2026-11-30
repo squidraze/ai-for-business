@@ -1,0 +1,96 @@
+name: eas-update
+
+# Publishes the mobile JS bundle as an OTA update (expo-updates):
+#   main -> channel "preview"    (testers, GitHub Environment "staging")
+#   prod -> channel "production" (stores,  GitHub Environment "production")
+# Installed builds with the same runtimeVersion (= app "version" in app.json)
+# pick it up on the next launch or when they return to the foreground.
+# Native changes (new native library, plugin, permission) need a new build
+# and a bumped "version" instead; see docs/mobile/ota-updates.md.
+#
+# Needs in each GitHub Environment:
+#   secret EXPO_TOKEN                         - expo.dev -> Account settings -> Access tokens
+#   vars   EXPO_PUBLIC_*  (optional)          - public build values that are not in
+#                                               mobile/.env.production (Google client ids,
+#                                               a different API URL for staging)
+# Without EXPO_TOKEN the job is skipped with a notice instead of failing.
+
+on:
+  push:
+    branches: [main, prod]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/eas-update.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: eas-update-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'prod' && 'production' || 'staging' }}
+    env:
+      CHANNEL: ${{ github.ref_name == 'prod' && 'production' || 'preview' }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check EXPO_TOKEN
+        id: token
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::EXPO_TOKEN is not set in this environment, skipping the OTA update."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install
+        if: steps.token.outputs.ok == 'true'
+        run: npm ci
+
+      # Only non-empty values are written, so an unset variable never blanks out
+      # a value from .env.production. *.local files are git-ignored.
+      - name: Public build values
+        if: steps.token.outputs.ok == 'true'
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME }}
+        run: |
+          : > .env.production.local
+          for name in EXPO_PUBLIC_API_URL EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME; do
+            value="${!name}"
+            if [ -n "$value" ]; then echo "$name=$value" >> .env.production.local; fi
+          done
+          echo "Set: $(cut -d= -f1 .env.production.local | tr '\n' ' ')"
+
+      - uses: expo/expo-github-action@v8
+        if: steps.token.outputs.ok == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Publish update
+        if: steps.token.outputs.ok == 'true'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || format('manual run on {0}', github.ref_name) }}
+        run: |
+          eas update --channel "$CHANNEL" --environment "$CHANNEL" \
+            --message "$(printf '%s' "$MESSAGE" | head -n 1) (${GITHUB_SHA::7})" \
+            --non-interactive

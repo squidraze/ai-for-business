@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { useAuth, useDeleteAccount } from '@/features/auth';
 import { useNotificationPermission } from '@/features/notifications';
 import { errorMessage } from '@/lib/api';
+import { runningUpdateLabel } from '@/features/updates';
 import { API_URL, APP_VERSION } from '@/lib/config';
 import { reportError } from '@/lib/reportError';
 import { SCREEN_PADDING_X, TERTIARY_LABEL_TEXT } from '@/lib/screen';
@@ -22,6 +23,9 @@ import { ProfileRow } from './components/ProfileRow';
 import { SettingsRow } from './components/SettingsRow';
 import { SignInMethods } from './components/SignInMethods';
 import { UserCard, UserCardError, UserCardSkeleton } from './components/UserCard';
+
+/** Channel and OTA update id of the running bundle ("preview · 1a2b3c4"), for testers. */
+const UPDATE_LABEL = runningUpdateLabel();
 
 /**
  * The profile tab, after rooler business's profile screen: the title row over a
@@ -166,6 +170,7 @@ export function ProfilePage() {
 
           <Text className={`pt-2 text-center text-xs ${TERTIARY_LABEL_TEXT}`}>
             {t('profile.appVersion')} {APP_VERSION}
+            {UPDATE_LABEL ? ` · ${UPDATE_LABEL}` : ''}
           </Text>
         </View>
       </ScrollView>
