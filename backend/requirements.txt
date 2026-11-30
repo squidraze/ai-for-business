@@ -11,6 +11,8 @@ email-validator==2.2.0
 # connectors
 telethon==1.38.1
 cryptg==0.5.0.post0
+# Telegram Business bot (integration telegram_bot); needs pydantic <2.15
+aiogram==3.34.0
 # auth: Google / Apple sign-in token verification
 google-auth==2.37.0
 requests==2.32.3

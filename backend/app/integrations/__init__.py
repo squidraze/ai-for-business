@@ -9,8 +9,10 @@ from app.integrations.google_sheets import integration as google_sheets
 from app.integrations.moysklad import integration as moysklad
 from app.integrations.retailcrm import integration as retailcrm
 from app.integrations.telegram import integration as telegram
+from app.integrations.telegram_bot import integration as telegram_bot
 
 INTEGRATIONS: list[Integration] = [
+    telegram_bot,
     telegram,
     gmail,
     google_sheets,

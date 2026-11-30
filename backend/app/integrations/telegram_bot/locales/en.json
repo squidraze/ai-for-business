@@ -1,0 +1,42 @@
+{
+  "commands": {
+    "start": "Start and link forBusiness",
+    "help": "What this bot does",
+    "status": "Connection status",
+    "language": "Change language"
+  },
+  "start": {
+    "linked": "Done! Your Telegram is now linked to forBusiness.",
+    "how_to": "Now connect me to your business chats:\n1. Open Telegram Settings → Telegram Business → Chatbots.\n2. Add @{bot_username}.\n3. Allow it to reply to messages.\n\nI never send anything to your customers on my own: every reply goes out only after you approve it in the forBusiness app.",
+    "invalid_token": "This link is invalid or has expired. Open the forBusiness app, go to Connectors → Telegram and tap Connect to get a new one.",
+    "no_token": "Hi! I'm the forBusiness assistant bot. To get started, open the forBusiness app, go to Connectors → Telegram and tap Connect.",
+    "manage": "This chat is handled by forBusiness. Open the app to read it and approve replies."
+  },
+  "help": {
+    "text": "I connect your Telegram business chats to the forBusiness app, where the AI assistant reads them and drafts replies. Nothing is sent without your approval in the app.\n\n/status — connection status\n/language — change language\n/help — this message"
+  },
+  "status": {
+    "not_linked": "Not linked to forBusiness yet. Open the app → Connectors → Telegram and tap Connect.",
+    "linked": "Linked to forBusiness, but not connected to your business chats yet. Open Telegram Settings → Telegram Business → Chatbots and add @{bot_username}.",
+    "connected": "Connected: I can see new messages in your private chats.",
+    "disabled": "The business connection is turned off. Turn it back on in Telegram Settings → Telegram Business → Chatbots.",
+    "can_reply": "Replies: allowed (only after your approval in the app).",
+    "no_reply": "Replies: not allowed. Give me permission to reply in Telegram Settings → Telegram Business → Chatbots."
+  },
+  "language": {
+    "choose": "Choose a language:",
+    "saved": "Language: English."
+  },
+  "connection": {
+    "connected": "Connected to your business chats. The forBusiness assistant will now see new messages from your customers. Nothing is sent without your approval in the app.",
+    "no_reply_right": "Connected, but I'm not allowed to reply. Turn on the reply permission in Telegram Settings → Telegram Business → Chatbots, otherwise you can only read chats in the app.",
+    "disabled": "I've been disconnected from your business chats, so new messages won't reach forBusiness. You can connect me again any time in Telegram Settings → Telegram Business → Chatbots.",
+    "not_linked": "I'm connected to your business chats, but your Telegram isn't linked to forBusiness yet. Open the app → Connectors → Telegram, tap Connect and open the link here."
+  },
+  "disconnect": {
+    "done": "Telegram is disconnected from forBusiness and the saved messages were deleted. To stop me from seeing your chats, also remove me in Telegram Settings → Telegram Business → Chatbots."
+  },
+  "fallback": {
+    "text": "I work together with the forBusiness app. Send /help to see what I can do."
+  }
+}
