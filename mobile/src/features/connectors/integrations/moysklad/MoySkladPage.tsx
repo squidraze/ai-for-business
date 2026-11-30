@@ -10,6 +10,7 @@ import { useDebounced } from '@/lib/useDebounced';
 
 import { SEARCH_CONTAINER } from '../../components';
 import type { MoySkladTab } from './moysklad.api';
+import { normalizeSearch, SEARCH_MAX } from './moysklad.validation';
 import { MOYSKLAD_NAME } from './components/MoySkladConnectorCard';
 import { OrderList } from './components/OrderList';
 import { StockList } from './components/StockList';
@@ -23,8 +24,9 @@ export function MoySkladPage() {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
-  const isSearchPending = search.trim() !== debouncedSearch;
+  // Sent as typed minus control characters, trimmed and capped like the backend's `q`.
+  const debouncedSearch = normalizeSearch(useDebounced(search, SEARCH_DEBOUNCE_MS));
+  const isSearchPending = normalizeSearch(search) !== debouncedSearch;
   const tab = TABS[index] ?? 'stock';
 
   const tabs: PagerTab[] = [
@@ -41,6 +43,7 @@ export function MoySkladPage() {
           placeholder={tab === 'stock' ? t('moysklad.searchStock') : t('moysklad.searchOrders')}
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={SEARCH_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
       </PageHeader>

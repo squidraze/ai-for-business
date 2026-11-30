@@ -142,7 +142,61 @@
     "invalid_time": "Выберите корректное время.",
     "weekdays_required": "Выберите хотя бы один день.",
     "interval_too_short": "Слишком короткий интервал.",
-    "interval_too_long": "Интервал не может быть больше 24 часов."
+    "interval_too_long": "Интервал не может быть больше 24 часов.",
+    "too_long": "Слишком длинное значение.",
+    "too_short": "Слишком короткое значение.",
+    "out_of_range": "Значение вне допустимого диапазона.",
+    "invalid_phone": "Введите правильный номер телефона.",
+    "invalid_url": "Введите правильный адрес https://.",
+    "invalid_date": "Введите правильную дату.",
+    "control_chars": "Значение содержит недопустимые символы.",
+    "billz_invalid_key": "Ключ может содержать только латинские буквы, цифры и символы, без пробелов.",
+    "billz_invalid_id": "Неверный идентификатор BILLZ.",
+    "billz_invalid_name": "Используйте буквы, пробелы, апострофы или дефисы.",
+    "billz_invalid_range": "Дата начала должна быть не позже даты окончания.",
+    "billz_range_too_long": "Период не может быть длиннее 366 дней.",
+    "billz_invalid_currency": "Укажите трёхбуквенный код валюты, например UZS.",
+    "bitrix24_invalid_webhook": "Вставьте адрес входящего вебхука: https://<портал>/rest/<id>/<код>/",
+    "bitrix24_invalid_id": "Нужно целое положительное число.",
+    "bitrix24_invalid_stage": "Некорректный идентификатор стадии.",
+    "bitrix24_invalid_currency": "Укажите код валюты из 3 букв, например UZS или USD.",
+    "eskiz_too_many_recipients": "Слишком много получателей: не больше 100 номеров за раз.",
+    "eskiz_invalid_sender": "Недопустимое имя отправителя.",
+    "eskiz_unknown_sender": "Это имя отправителя не зарегистрировано в вашем аккаунте Eskiz.",
+    "eskiz_invalid_sms_id": "Укажите ID SMS в Eskiz (цифры) или ID запроса (UUID).",
+    "eskiz_date_range": "Дата начала должна быть раньше даты окончания.",
+    "eskiz_range_too_long": "Период может быть не длиннее 366 дней.",
+    "gmail_too_many_recipients": "Не больше 50 получателей в письме (Кому, Копия и Скрытая копия вместе).",
+    "gmail_invalid_id": "Неверный идентификатор Gmail.",
+    "google_sheets_invalid_spreadsheet_id": "Это не идентификатор Google Таблицы",
+    "google_sheets_invalid_range": "Укажите диапазон в формате A1, например Лист1!A1:D20",
+    "google_sheets_r1c1_not_supported": "Формат R1C1 не поддерживается, используйте A1",
+    "google_sheets_invalid_sheet_title": "Название листа не может содержать [ ] * ? / \\ :",
+    "google_sheets_invalid_rows": "Строки должны быть списком строк со значениями ячеек",
+    "google_sheets_empty_rows": "Нет строк для записи",
+    "google_sheets_too_many_rows": "Не больше 1000 строк за раз",
+    "google_sheets_too_many_columns": "Не больше 200 ячеек в строке",
+    "google_sheets_invalid_cell": "Ячейка — это текст, число, да/нет или пусто",
+    "google_sheets_cell_too_long": "В ячейке не больше 50 000 символов",
+    "google_sheets_payload_too_large": "Слишком много данных за раз, разделите на части",
+    "google_sheets_invalid_value_input": "Выберите RAW или USER_ENTERED",
+    "google_sheets_invalid_page_token": "Список устарел, обновите его",
+    "moysklad_invalid_token": "Это не похоже на токен МойСклад. Скопируйте его ещё раз в Настройки → Токены",
+    "moysklad_invalid_id": "Это не идентификатор МойСклад",
+    "moysklad_invalid_inn": "Проверьте ИНН: 9 цифр (СТИР), 10 или 12 цифр (ИНН) или 14 цифр (ПИНФЛ)",
+    "moysklad_date_order": "Дата начала должна быть не позже даты окончания",
+    "moysklad_range_too_long": "Период может быть не больше 366 дней",
+    "retailcrm_invalid_url": "Введите адрес RetailCRM, например https://name.retailcrm.ru. Нужен публичный домен, не IP и не локальный адрес.",
+    "retailcrm_invalid_key": "Вставьте API-ключ из RetailCRM: Настройки → Интеграция → Ключи доступа к API (16–128 латинских букв и цифр).",
+    "retailcrm_missing_scopes": "Этот API-ключ не может читать заказы. Разрешите ему order_read в RetailCRM.",
+    "retailcrm_invalid_id": "Нужен числовой внутренний ID.",
+    "retailcrm_invalid_number": "Неверный номер заказа.",
+    "retailcrm_invalid_code": "Код может содержать только латинские буквы, цифры, - и _.",
+    "retailcrm_item_needs_product": "Укажите товар для каждой позиции.",
+    "retailcrm_nothing_to_create": "Укажите клиента и/или товары.",
+    "telegram_invalid_code_format": "Код должен состоять из 5 или 6 цифр",
+    "telegram_invalid_chat": "Неверный id чата или @username",
+    "telegram_invalid_phone_code_hash": "Запрос кода недействителен, запросите новый код"
   },
   "auth": {
     "tagline": "ИИ-ассистент для вашего бизнеса",
@@ -296,7 +350,8 @@
       "passwordText": "Ваш аккаунт защищён дополнительным паролем.",
       "passwordPlaceholder": "Облачный пароль",
       "confirm": "Подтвердить"
-    }
+    },
+    "messageTooLong": "Сообщение слишком длинное: {{length}} из {{max}} символов"
   },
   "gmail": {
     "empty": "Входящих нет",
@@ -320,7 +375,8 @@
       "cc": "Копия",
       "subject": "Тема",
       "body": "Сообщение",
-      "bodyPlaceholder": "Текст письма"
+      "bodyPlaceholder": "Текст письма",
+      "bcc": "Скрытая копия"
     },
     "card": {
       "description": "Подключите аккаунт Google, чтобы читать письма, отправлять их и отвечать.",
@@ -377,7 +433,9 @@
       "step3": "Скопируйте URL вебхука и вставьте его сюда.",
       "webhookPlaceholder": "https://yourportal.bitrix24.ru/rest/1/…/",
       "connectFailed": "Не удалось подключить портал"
-    }
+    },
+    "commentTooLong": "Комментарий слишком длинный: {{length}} из {{max}} символов.",
+    "invalidRecord": "Ссылка на запись CRM некорректна."
   },
   "notifications": {
     "channelName": "Результаты задач",
@@ -673,7 +731,9 @@
     "noTabs": "В этой таблице нет листов с ячейками",
     "openInSheets": "Открыть в Google Таблицах",
     "openFailed": "Не удалось открыть таблицу.",
-    "pickTab": "Выберите лист"
+    "pickTab": "Выберите лист",
+    "invalidLink": "Эта ссылка не открывает таблицу",
+    "invalidLinkText": "Откройте таблицу из списка Google Таблиц."
   },
   "moysklad": {
     "card": {

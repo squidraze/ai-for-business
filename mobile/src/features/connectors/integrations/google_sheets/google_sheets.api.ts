@@ -1,5 +1,7 @@
 import { api } from '@/lib/api';
 
+import { clampPreviewRows } from './google_sheets.validation';
+
 export type GoogleSheetsAccount = { email?: string | null };
 
 export type Spreadsheet = {
@@ -56,7 +58,9 @@ export const googleSheetsApi = {
     return { ...data, sheets: Array.isArray(data?.sheets) ? data.sheets : [] };
   },
   preview: async (id: string, sheet: string, rows = 50): Promise<SheetPreviewData> => {
-    const { data } = await api.get<SheetPreviewData>(`${spreadsheetPath(id)}/preview`, { params: { sheet, rows } });
+    const { data } = await api.get<SheetPreviewData>(`${spreadsheetPath(id)}/preview`, {
+      params: { sheet: sheet.trim(), rows: clampPreviewRows(rows) },
+    });
     const items = Array.isArray(data?.items) ? data.items.map((row) => (Array.isArray(row) ? row : [])) : [];
     return {
       range: data?.range ?? '',

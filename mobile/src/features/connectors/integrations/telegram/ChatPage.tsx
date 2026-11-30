@@ -2,14 +2,14 @@ import { MessageCircle } from 'lucide-react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Text } from 'react-native';
 
 import { AsyncState } from '@/components/AsyncState';
 import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { SkeletonList } from '@/components/Skeleton';
 import { EmptyView } from '@/components/StateView';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected } from '../../components';
@@ -17,26 +17,48 @@ import { isNotConnectedError } from '../../errors';
 import { MessageBubble } from './components/MessageBubble';
 import { TELEGRAM_NAME } from './components/TelegramConnectorCard';
 import { useTelegramChat } from './telegram.hooks';
+import { MESSAGE_MAX, validateMessageText } from './telegram.validation';
 
 /** One Telegram chat: messages (newest at the bottom, older on scroll) and a composer. */
 export function TelegramChatPage() {
   const c = useColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const params = useLocalSearchParams<{ chatId: string; title?: string; type?: string }>();
   const chatId = params.chatId ?? '';
   const isGroup = params.type === 'group' || params.type === 'channel';
   const [draft, setDraft] = useState('');
+  // a 422 `fields.text` code from the server, shown until the text changes
+  const [serverTextError, setServerTextError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const { latest, messages, loadOlder, loadingOlder, send, sending } = useTelegramChat(chatId);
 
+  const text = draft.trim();
+  // empty is "nothing to send" (the button is disabled), not an error to show
+  const clientTextError = text ? validateMessageText(text) : null;
+  const textErrorCode = serverTextError ?? clientTextError;
+  const describeTextError = (code: string) => {
+    if (code === 'too_long') return t('telegram.messageTooLong', { length: text.length, max: MESSAGE_MAX });
+    const key = `validation.${code}`;
+    return i18n.exists(key) ? t(key) : t('validation.invalid');
+  };
+
+  const onChangeDraft = (value: string) => {
+    setDraft(value);
+    setServerTextError(null);
+  };
+
   const onSend = async () => {
-    const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sending || clientTextError) return;
     try {
       await send(text);
       setDraft('');
     } catch (e) {
+      const fieldCode = parseApiError(e).fields.text;
+      if (fieldCode) {
+        setServerTextError(fieldCode);
+        return;
+      }
       Alert.alert(t('telegram.notSent'), errorMessage(e));
     }
   };
@@ -89,9 +111,17 @@ export function TelegramChatPage() {
           />
         </AsyncState>
       </FeatureBoundary>
+      {textErrorCode ? (
+        <Text
+          accessibilityRole="alert"
+          style={{ color: c.danger, backgroundColor: c.card, fontSize: 13, paddingHorizontal: 16, paddingTop: 6 }}
+        >
+          {describeTextError(textErrorCode)}
+        </Text>
+      ) : null}
       <ComposerBar
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={onChangeDraft}
         onSend={() => void onSend()}
         sending={sending}
         placeholder={t('telegram.messagePlaceholder')}

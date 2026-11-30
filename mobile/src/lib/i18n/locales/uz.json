@@ -142,7 +142,61 @@
     "invalid_time": "To‘g‘ri vaqtni tanlang.",
     "weekdays_required": "Kamida bitta kunni tanlang.",
     "interval_too_short": "Interval juda qisqa.",
-    "interval_too_long": "Interval 24 soatdan oshmasligi kerak."
+    "interval_too_long": "Interval 24 soatdan oshmasligi kerak.",
+    "too_long": "Qiymat juda uzun.",
+    "too_short": "Qiymat juda qisqa.",
+    "out_of_range": "Qiymat ruxsat etilgan oraliqdan tashqarida.",
+    "invalid_phone": "To‘g‘ri telefon raqamini kiriting.",
+    "invalid_url": "To‘g‘ri https:// manzilini kiriting.",
+    "invalid_date": "To‘g‘ri sanani kiriting.",
+    "control_chars": "Qiymatda ruxsat etilmagan belgilar bor.",
+    "billz_invalid_key": "Kalitda faqat lotin harflari, raqamlar va belgilar boʻlishi mumkin, boʻsh joysiz.",
+    "billz_invalid_id": "BILLZ identifikatori notoʻgʻri.",
+    "billz_invalid_name": "Harflar, boʻsh joy, apostrof yoki chiziqchadan foydalaning.",
+    "billz_invalid_range": "Boshlanish sanasi tugash sanasidan keyin boʻlmasligi kerak.",
+    "billz_range_too_long": "Davr 366 kundan oshmasligi kerak.",
+    "billz_invalid_currency": "Uch harfli valyuta kodini kiriting, masalan UZS.",
+    "bitrix24_invalid_webhook": "Kiruvchi vebhuk manzilini qo'ying: https://<portal>/rest/<id>/<kod>/",
+    "bitrix24_invalid_id": "Musbat butun son bo'lishi kerak.",
+    "bitrix24_invalid_stage": "Bosqich identifikatori noto'g'ri.",
+    "bitrix24_invalid_currency": "3 harfli valyuta kodini kiriting, masalan UZS yoki USD.",
+    "eskiz_too_many_recipients": "Qabul qiluvchilar juda ko'p: bir martada ko'pi bilan 100 ta raqam.",
+    "eskiz_invalid_sender": "Yuboruvchi nomi noto'g'ri.",
+    "eskiz_unknown_sender": "Bu yuboruvchi nomi Eskiz akkauntingizda ro'yxatdan o'tmagan.",
+    "eskiz_invalid_sms_id": "Eskiz SMS ID (raqamlar) yoki so'rov ID (UUID) kiriting.",
+    "eskiz_date_range": "Boshlanish sanasi tugash sanasidan oldin bo'lishi kerak.",
+    "eskiz_range_too_long": "Davr ko'pi bilan 366 kun bo'lishi mumkin.",
+    "gmail_too_many_recipients": "Bitta xatda ko‘pi bilan 50 ta qabul qiluvchi (Kimga, Nusxa va Yashirin nusxa birgalikda).",
+    "gmail_invalid_id": "Gmail identifikatori noto‘g‘ri.",
+    "google_sheets_invalid_spreadsheet_id": "Bu Google Sheets jadvali identifikatori emas",
+    "google_sheets_invalid_range": "Diapazonni A1 formatida kiriting, masalan Sheet1!A1:D20",
+    "google_sheets_r1c1_not_supported": "R1C1 formati qo‘llab-quvvatlanmaydi, A1 dan foydalaning",
+    "google_sheets_invalid_sheet_title": "Varaq nomida [ ] * ? / \\ : bo‘lishi mumkin emas",
+    "google_sheets_invalid_rows": "Qatorlar katak qiymatlaridan iborat qatorlar ro‘yxati bo‘lishi kerak",
+    "google_sheets_empty_rows": "Yoziladigan qatorlar yo‘q",
+    "google_sheets_too_many_rows": "Bir martada ko‘pi bilan 1000 qator",
+    "google_sheets_too_many_columns": "Qatorda ko‘pi bilan 200 katak",
+    "google_sheets_invalid_cell": "Katak — matn, son, ha/yo‘q yoki bo‘sh",
+    "google_sheets_cell_too_long": "Katakda ko‘pi bilan 50 000 belgi",
+    "google_sheets_payload_too_large": "Bir martada juda ko‘p ma’lumot, qismlarga bo‘ling",
+    "google_sheets_invalid_value_input": "RAW yoki USER_ENTERED ni tanlang",
+    "google_sheets_invalid_page_token": "Ro‘yxat eskirgan, uni yangilang",
+    "moysklad_invalid_token": "Bu МойСклад tokeniga o‘xshamaydi. Uni Sozlamalar → Tokenlar bo‘limidan qayta nusxalang",
+    "moysklad_invalid_id": "Bu МойСклад identifikatori emas",
+    "moysklad_invalid_inn": "STIRni tekshiring: 9 raqam (STIR), 10 yoki 12 raqam (INN) yoki 14 raqam (JShShIR)",
+    "moysklad_date_order": "Boshlanish sanasi tugash sanasidan keyin bo‘lmasligi kerak",
+    "moysklad_range_too_long": "Davr 366 kundan oshmasligi kerak",
+    "retailcrm_invalid_url": "RetailCRM manzilini kiriting, masalan https://name.retailcrm.ru. Ochiq domen kerak, IP yoki lokal manzil emas.",
+    "retailcrm_invalid_key": "RetailCRM’dan API kalitini qo‘ying: Sozlamalar → Integratsiya → API kalitlari (16–128 ta lotin harfi va raqam).",
+    "retailcrm_missing_scopes": "Bu API kalit buyurtmalarni o‘qiy olmaydi. RetailCRM’da unga order_read ruxsatini bering.",
+    "retailcrm_invalid_id": "Raqamli ichki ID kerak.",
+    "retailcrm_invalid_number": "Buyurtma raqami noto‘g‘ri.",
+    "retailcrm_invalid_code": "Kodda faqat lotin harflari, raqamlar, - va _ bo‘lishi mumkin.",
+    "retailcrm_item_needs_product": "Har bir pozitsiya uchun mahsulotni ko‘rsating.",
+    "retailcrm_nothing_to_create": "Mijoz va/yoki mahsulotlarni ko‘rsating.",
+    "telegram_invalid_code_format": "Kod 5 yoki 6 ta raqamdan iborat bo'lishi kerak",
+    "telegram_invalid_chat": "Chat id yoki @username noto'g'ri",
+    "telegram_invalid_phone_code_hash": "Kod so'rovi yaroqsiz, yangi kod so'rang"
   },
   "auth": {
     "tagline": "Biznesingiz uchun AI yordamchi",
@@ -296,7 +350,8 @@
       "passwordText": "Akkauntingiz qo‘shimcha parol bilan himoyalangan.",
       "passwordPlaceholder": "Bulutli parol",
       "confirm": "Tasdiqlash"
-    }
+    },
+    "messageTooLong": "Xabar juda uzun: {{length}} / {{max}} belgi"
   },
   "gmail": {
     "empty": "Kiruvchi xatlar yo‘q",
@@ -320,7 +375,8 @@
       "cc": "Nusxa",
       "subject": "Mavzu",
       "body": "Xabar",
-      "bodyPlaceholder": "Xat matni"
+      "bodyPlaceholder": "Xat matni",
+      "bcc": "Yashirin nusxa"
     },
     "card": {
       "description": "Xatlarni o‘qish, yuborish va ularga javob berish uchun Google akkauntingizni ulang.",
@@ -377,7 +433,9 @@
       "step3": "Vebhuk URL manzilini nusxalab, shu yerga qo‘ying.",
       "webhookPlaceholder": "https://yourportal.bitrix24.com/rest/1/…/",
       "connectFailed": "Portalni ulab bo‘lmadi"
-    }
+    },
+    "commentTooLong": "Izoh juda uzun: {{length}} / {{max}} belgi.",
+    "invalidRecord": "CRM yozuviga havola noto'g'ri."
   },
   "notifications": {
     "channelName": "Vazifa natijalari",
@@ -663,7 +721,9 @@
     "noTabs": "Bu jadvalda katakli varaqlar yo‘q",
     "openInSheets": "Google Sheets’da ochish",
     "openFailed": "Jadvalni ochib bo‘lmadi.",
-    "pickTab": "Varaqni tanlang"
+    "pickTab": "Varaqni tanlang",
+    "invalidLink": "Bu havola jadvalni ochmaydi",
+    "invalidLinkText": "Jadvalni Google Sheets ro‘yxatidan oching."
   },
   "moysklad": {
     "card": {

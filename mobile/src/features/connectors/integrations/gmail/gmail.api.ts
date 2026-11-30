@@ -27,7 +27,7 @@ export type GmailMessage = {
 
 export type GmailThread = { id: string; subject: string; messages: GmailMessage[] };
 
-export type GmailSendInput = { to: string; subject: string; body: string; cc?: string };
+export type GmailSendInput = { to: string; subject: string; body: string; cc?: string; bcc?: string };
 
 const BASE = '/api/v1/connectors/gmail';
 const threadPath = (threadId: string) => `${BASE}/threads/${encodeURIComponent(threadId)}`;

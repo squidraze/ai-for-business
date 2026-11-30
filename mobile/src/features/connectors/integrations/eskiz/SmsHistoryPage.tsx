@@ -18,6 +18,7 @@ import { ESKIZ_NAME } from './components/EskizConnectorCard';
 import { SmsRow, SmsRowSkeleton } from './components/SmsRow';
 import type { EskizPeriod } from './eskiz.api';
 import { useEskizBalance, useEskizMessages } from './eskiz.hooks';
+import { isEskizPeriod } from './eskiz.validation';
 
 /**
  * Eskiz SMS: the balance and the SMS sent over a chosen period. Sending happens
@@ -65,7 +66,14 @@ export function EskizSmsPage() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <PageHeader title={ESKIZ_NAME} subtitle={t('eskiz.subtitle')}>
-        <SegmentedSwitch items={periods} value={period} onChange={setPeriod} containerClassName={SEARCH_CONTAINER} />
+        <SegmentedSwitch
+          items={periods}
+          value={period}
+          onChange={(value) => {
+            if (isEskizPeriod(value)) setPeriod(value);
+          }}
+          containerClassName={SEARCH_CONTAINER}
+        />
       </PageHeader>
       <FeatureBoundary name="eskiz/messages" onReset={() => void messages.refetch()} resetKey={period} fullScreen>
         <AsyncState

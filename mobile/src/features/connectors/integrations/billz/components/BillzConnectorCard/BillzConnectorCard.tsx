@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
 import { Store } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { joinParts } from '@/lib/format';
 
-import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
+import { ConnectedActions, ConnectorCard } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
 import { billzApi, type BillzAccount } from '../../billz.api';
 import { useConnectBillz } from '../../billz.hooks';
+import { checkSecretKey } from '../../billz.validation';
+import { BillzKeyField } from '../BillzKeyField';
 
 export const BILLZ_NAME = 'BILLZ';
 const TINT = '#4f46e5';
@@ -22,16 +24,31 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
   const disconnect = useDisconnect({ name: BILLZ_NAME, disconnect: billzApi.disconnect });
   const connectBillz = useConnectBillz();
   const [secretKey, setSecretKey] = useState('');
+  // The server's 422 code for the key, shown under the field until the user edits it.
+  const [serverError, setServerError] = useState<string | null>(null);
   const connected = !!status?.connected;
   const account = (status?.account ?? null) as BillzAccount | null;
   const shops = typeof account?.shops_count === 'number' ? account.shops_count : null;
 
+  const check = useMemo(() => checkSecretKey(secretKey), [secretKey]);
+  // "required" is not an error to show on an untouched field: Connect is simply disabled.
+  const errorCode = serverError ?? (check.error && check.error !== 'required' ? check.error : null);
+  const fieldError = errorCode ? t(`validation.${errorCode}`, { defaultValue: t('validation.invalid') }) : null;
+
+  const onChangeText = (value: string) => {
+    setSecretKey(value);
+    setServerError(null);
+  };
+
   const submit = () => {
-    const key = secretKey.trim();
-    if (!key || connectBillz.isPending) return;
-    connectBillz.mutate(key, {
+    if (check.error || connectBillz.isPending) return;
+    connectBillz.mutate(check.value, {
       onSuccess: () => setSecretKey(''),
-      onError: (e) => Alert.alert(BILLZ_NAME, errorMessage(e, t('billz.card.connectFailed'))),
+      onError: (e) => {
+        const fieldCode = parseApiError(e).fields.secret_key;
+        if (fieldCode) setServerError(fieldCode);
+        else Alert.alert(BILLZ_NAME, errorMessage(e, t('billz.card.connectFailed')));
+      },
     });
   };
 
@@ -60,11 +77,13 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
           disconnecting={disconnect.isPending}
         />
       ) : (
-        <WebhookField
+        <BillzKeyField
           steps={[t('billz.card.step1'), t('billz.card.step2'), t('billz.card.step3'), t('billz.card.step4')]}
           value={secretKey}
-          onChangeText={setSecretKey}
+          onChangeText={onChangeText}
           onSubmit={submit}
+          error={fieldError}
+          canSubmit={!check.error && !serverError}
           loading={connectBillz.isPending}
           placeholder={t('billz.card.keyPlaceholder')}
         />

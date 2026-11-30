@@ -1,5 +1,7 @@
 import { api } from '@/lib/api';
 
+import { eskizHistoryParams, type EskizPeriodValue } from './eskiz.validation';
+
 export type EskizAccount = {
   email: string;
   name: string | null;
@@ -27,7 +29,7 @@ export type EskizSms = {
 export type EskizSmsPage = { items: EskizSms[]; next: number | null; total: number | null };
 
 /** Look-back periods of the history screen, in days. */
-export type EskizPeriod = '7' | '30' | '90';
+export type EskizPeriod = EskizPeriodValue;
 
 const BASE = '/api/v1/connectors/eskiz';
 
@@ -37,7 +39,10 @@ export const eskizApi = {
     return { balance: typeof data?.balance === 'number' ? data.balance : null, currency: data?.currency || 'UZS' };
   },
   messages: async (params: { days: number; page: number }): Promise<EskizSmsPage> => {
-    const { data } = await api.get<EskizSmsPage>(`${BASE}/messages`, { params });
+    // the server refuses days outside 1..366 and pages outside 1..1000: never send those
+    const { data } = await api.get<EskizSmsPage>(`${BASE}/messages`, {
+      params: eskizHistoryParams(params.days, params.page),
+    });
     return {
       items: Array.isArray(data?.items) ? data.items : [],
       next: typeof data?.next === 'number' ? data.next : null,

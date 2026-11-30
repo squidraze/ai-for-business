@@ -1,5 +1,7 @@
 import { api } from '@/lib/api';
 
+import { normalizeSearch } from './moysklad.validation';
+
 export type MoySkladAccount = {
   organization: string | null;
   login: string | null;
@@ -69,8 +71,10 @@ export type MoySkladPage<T> = { items: T[]; next: number | null };
 const BASE = '/api/v1/connectors/moysklad';
 
 async function page<T>(path: string, params: { offset: number; q?: string }): Promise<MoySkladPage<T>> {
+  const q = normalizeSearch(params.q);
+  const offset = Number.isInteger(params.offset) && params.offset > 0 ? params.offset : 0;
   const { data } = await api.get<MoySkladPage<T>>(`${BASE}/${path}`, {
-    params: { offset: params.offset, ...(params.q ? { q: params.q } : {}) },
+    params: { offset, ...(q ? { q } : {}) },
   });
   return { items: Array.isArray(data?.items) ? data.items : [], next: data?.next ?? null };
 }

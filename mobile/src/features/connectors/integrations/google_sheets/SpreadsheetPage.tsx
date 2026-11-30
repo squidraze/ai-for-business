@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { ChevronDown, ExternalLink, Table2 } from 'lucide-react-native';
+import { ChevronDown, ExternalLink, Link2Off, Table2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking, TouchableOpacity, View } from 'react-native';
@@ -22,6 +22,7 @@ import { GOOGLE_SHEETS_NAME } from './components/GoogleSheetsConnectorCard';
 import { GridSkeleton, SheetPreview } from './components/SheetPreview';
 import type { SheetTab } from './google_sheets.api';
 import { useSpreadsheet } from './google_sheets.hooks';
+import { isValidSheetName, isValidSpreadsheetId } from './google_sheets.validation';
 
 /** Up to this many tabs fit the segmented pager; more are picked from a PickerSheet. */
 const MAX_PAGER_TABS = 3;
@@ -32,14 +33,13 @@ export function GoogleSheetsSpreadsheetPage() {
   const labelColors = useLabelColors();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ spreadsheetId: string; name?: string }>();
-  const id = params.spreadsheetId ?? '';
+  const id = (params.spreadsheetId ?? '').trim();
+  const validId = isValidSpreadsheetId(id);
   const query = useSpreadsheet(id);
   const title = query.data?.title || params.name || GOOGLE_SHEETS_NAME;
   const url = query.data?.url;
-  // chart-only tabs (OBJECT) have no cells to show
-  const tabs = (query.data?.sheets ?? []).filter(
-    (sheet) => sheet.type !== 'OBJECT' && typeof sheet.title === 'string' && sheet.title !== '',
-  );
+  // chart-only tabs (OBJECT) have no cells to show; a title the backend would refuse can't be previewed
+  const tabs = (query.data?.sheets ?? []).filter((sheet) => sheet.type !== 'OBJECT' && isValidSheetName(sheet.title));
 
   const openInSheets = async (link: string) => {
     try {
@@ -66,21 +66,28 @@ export function GoogleSheetsSpreadsheetPage() {
           ) : undefined
         }
       />
-      <FeatureBoundary name="google_sheets/spreadsheet" onReset={() => void query.refetch()} resetKey={id} fullScreen>
-        <AsyncState
-          query={query}
-          isEmpty={tabs.length === 0}
-          skeleton={<GridSkeleton />}
-          empty={<EmptyView icon={Table2} title={t('sheets.noTabs')} />}
-          error={(error) =>
-            isNotConnectedError(error) ? <NotConnected name={GOOGLE_SHEETS_NAME} message={errorMessage(error)} /> : null
-          }
-          refreshing={query.isRefetching}
-          onRefresh={() => void query.refetch()}
-        >
-          {() => <Tabs spreadsheetId={id} tabs={tabs} refetch={query.refetch} />}
-        </AsyncState>
-      </FeatureBoundary>
+      {!validId ? (
+        // a broken link or deep link: the query is disabled, so say so instead of an endless skeleton
+        <EmptyView icon={Link2Off} title={t('sheets.invalidLink')} description={t('sheets.invalidLinkText')} />
+      ) : (
+        <FeatureBoundary name="google_sheets/spreadsheet" onReset={() => void query.refetch()} resetKey={id} fullScreen>
+          <AsyncState
+            query={query}
+            isEmpty={tabs.length === 0}
+            skeleton={<GridSkeleton />}
+            empty={<EmptyView icon={Table2} title={t('sheets.noTabs')} />}
+            error={(error) =>
+              isNotConnectedError(error) ? (
+                <NotConnected name={GOOGLE_SHEETS_NAME} message={errorMessage(error)} />
+              ) : null
+            }
+            refreshing={query.isRefetching}
+            onRefresh={() => void query.refetch()}
+          >
+            {() => <Tabs spreadsheetId={id} tabs={tabs} refetch={query.refetch} />}
+          </AsyncState>
+        </FeatureBoundary>
+      )}
     </View>
   );
 }

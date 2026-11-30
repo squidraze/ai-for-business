@@ -19,6 +19,7 @@ import { isNotConnectedError } from '../../errors';
 import { GOOGLE_SHEETS_NAME } from './components/GoogleSheetsConnectorCard';
 import { SpreadsheetRow } from './components/SpreadsheetRow';
 import { useSpreadsheets } from './google_sheets.hooks';
+import { normalizeSearch, SEARCH_MAX } from './google_sheets.validation';
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -27,8 +28,8 @@ export function GoogleSheetsSpreadsheetsPage() {
   const c = useColors();
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
-  const isSearchPending = search.trim() !== debouncedSearch;
+  const debouncedSearch = normalizeSearch(useDebounced(search, SEARCH_DEBOUNCE_MS));
+  const isSearchPending = normalizeSearch(search) !== debouncedSearch;
   const [refreshing, setRefreshing] = useState(false);
 
   const query = useSpreadsheets(debouncedSearch);
@@ -52,6 +53,7 @@ export function GoogleSheetsSpreadsheetsPage() {
           placeholder={t('sheets.searchPlaceholder')}
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={SEARCH_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
       </PageHeader>

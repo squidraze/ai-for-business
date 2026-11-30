@@ -9,6 +9,7 @@ import { useColors } from '@/lib/theme';
 import { useDebounced } from '@/lib/useDebounced';
 
 import { SEARCH_CONTAINER } from '../../components';
+import { normalizeSearch, SEARCH_MAX } from './billz.validation';
 import { BILLZ_NAME } from './components/BillzConnectorCard';
 import { ClientList } from './components/ClientList';
 import { ProductList } from './components/ProductList';
@@ -24,8 +25,9 @@ export function BillzPage() {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
-  const isSearchPending = search.trim() !== debouncedSearch;
+  // What is sent: no control characters, trimmed, at most SEARCH_MAX (the backend's `q` rule).
+  const debouncedSearch = normalizeSearch(useDebounced(search, SEARCH_DEBOUNCE_MS));
+  const isSearchPending = normalizeSearch(search) !== debouncedSearch;
   const tab = TABS[index] ?? 'products';
 
   const tabs: PagerTab[] = TABS.map((id) => ({ id, label: t(`billz.tabs.${id}`) }));
@@ -39,6 +41,7 @@ export function BillzPage() {
           placeholder={t(`billz.search.${tab}`)}
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={SEARCH_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
       </PageHeader>

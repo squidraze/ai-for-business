@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
 import { Warehouse } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { joinParts } from '@/lib/format';
 
-import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
+import { ConnectedActions, ConnectorCard } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
 import { moyskladApi, type MoySkladAccount } from '../../moysklad.api';
 import { useConnectMoySklad } from '../../moysklad.hooks';
+import { checkToken } from '../../moysklad.validation';
+import { MoySkladTokenField } from '../MoySkladTokenField';
 
 export const MOYSKLAD_NAME = 'МойСклад';
 const TINT = '#1e6fd9';
@@ -22,15 +24,32 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
   const disconnect = useDisconnect({ name: MOYSKLAD_NAME, disconnect: moyskladApi.disconnect });
   const connectMoySklad = useConnectMoySklad();
   const [token, setToken] = useState('');
+  // The server's 422 code for the token, shown under the field until the user edits it.
+  const [serverError, setServerError] = useState<string | null>(null);
   const connected = !!status?.connected;
   const account = (status?.account ?? null) as MoySkladAccount | null;
 
+  const check = useMemo(() => checkToken(token), [token]);
+  // "required" is not an error to show on an untouched field: Connect is simply disabled.
+  const errorCode = serverError ?? (check.error && check.error !== 'required' ? check.error : null);
+  const fieldError = errorCode
+    ? t(`validation.${errorCode}`, { defaultValue: t('validation.invalid') })
+    : null;
+
+  const onChangeText = (value: string) => {
+    setToken(value);
+    setServerError(null);
+  };
+
   const submit = () => {
-    const value = token.trim();
-    if (!value || connectMoySklad.isPending) return;
-    connectMoySklad.mutate(value, {
+    if (check.error || connectMoySklad.isPending) return;
+    connectMoySklad.mutate(check.value, {
       onSuccess: () => setToken(''),
-      onError: (e) => Alert.alert(MOYSKLAD_NAME, errorMessage(e, t('moysklad.card.connectFailed'))),
+      onError: (e) => {
+        const fieldCode = parseApiError(e).fields.token;
+        if (fieldCode) setServerError(fieldCode);
+        else Alert.alert(MOYSKLAD_NAME, errorMessage(e, t('moysklad.card.connectFailed')));
+      },
     });
   };
 
@@ -59,11 +78,13 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
           disconnecting={disconnect.isPending}
         />
       ) : (
-        <WebhookField
+        <MoySkladTokenField
           steps={[t('moysklad.card.step1'), t('moysklad.card.step2'), t('moysklad.card.step3')]}
           value={token}
-          onChangeText={setToken}
+          onChangeText={onChangeText}
           onSubmit={submit}
+          error={fieldError}
+          canSubmit={!check.error && !serverError}
           loading={connectMoySklad.isPending}
           placeholder={t('moysklad.card.tokenPlaceholder')}
         />

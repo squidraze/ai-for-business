@@ -142,7 +142,61 @@
     "invalid_time": "Pick a valid time.",
     "weekdays_required": "Pick at least one day.",
     "interval_too_short": "The interval is too short.",
-    "interval_too_long": "The interval can't be longer than 24 hours."
+    "interval_too_long": "The interval can't be longer than 24 hours.",
+    "too_long": "This value is too long.",
+    "too_short": "This value is too short.",
+    "out_of_range": "This value is out of range.",
+    "invalid_phone": "Enter a valid phone number.",
+    "invalid_url": "Enter a valid https:// address.",
+    "invalid_date": "Enter a valid date.",
+    "control_chars": "This value contains invalid characters.",
+    "billz_invalid_key": "The key may contain only Latin letters, digits and symbols, without spaces.",
+    "billz_invalid_id": "Invalid BILLZ id.",
+    "billz_invalid_name": "Use letters, spaces, apostrophes or hyphens.",
+    "billz_invalid_range": "The start date must be on or before the end date.",
+    "billz_range_too_long": "The period can be at most 366 days.",
+    "billz_invalid_currency": "Use a three-letter currency code, e.g. UZS.",
+    "bitrix24_invalid_webhook": "Paste the inbound webhook address: https://<portal>/rest/<id>/<code>/",
+    "bitrix24_invalid_id": "Must be a positive whole number.",
+    "bitrix24_invalid_stage": "Not a valid stage id.",
+    "bitrix24_invalid_currency": "Use a 3-letter currency code, e.g. UZS or USD.",
+    "eskiz_too_many_recipients": "Too many recipients: at most 100 numbers per batch.",
+    "eskiz_invalid_sender": "This is not a valid sender name.",
+    "eskiz_unknown_sender": "This sender name is not registered on your Eskiz account.",
+    "eskiz_invalid_sms_id": "Enter an Eskiz SMS id (digits) or a request id (UUID).",
+    "eskiz_date_range": "The start date must be before the end date.",
+    "eskiz_range_too_long": "The period can be at most 366 days.",
+    "gmail_too_many_recipients": "At most 50 recipients per email (To, Cc and Bcc together).",
+    "gmail_invalid_id": "Invalid Gmail id.",
+    "google_sheets_invalid_spreadsheet_id": "This is not a Google Sheets spreadsheet id",
+    "google_sheets_invalid_range": "Use A1 notation, e.g. Sheet1!A1:D20",
+    "google_sheets_r1c1_not_supported": "R1C1 notation is not supported, use A1 notation",
+    "google_sheets_invalid_sheet_title": "A tab name can't contain [ ] * ? / \\ :",
+    "google_sheets_invalid_rows": "Rows must be a list of rows of cell values",
+    "google_sheets_empty_rows": "There are no rows to write",
+    "google_sheets_too_many_rows": "At most 1000 rows per call",
+    "google_sheets_too_many_columns": "At most 200 cells per row",
+    "google_sheets_invalid_cell": "A cell must be text, a number, true/false or empty",
+    "google_sheets_cell_too_long": "A cell holds at most 50,000 characters",
+    "google_sheets_payload_too_large": "Too much data at once, split it up",
+    "google_sheets_invalid_value_input": "Choose RAW or USER_ENTERED",
+    "google_sheets_invalid_page_token": "The list link is broken, refresh the list",
+    "moysklad_invalid_token": "This doesn't look like a МойСклад access token. Copy it again from Settings → Tokens",
+    "moysklad_invalid_id": "This is not a МойСклад id",
+    "moysklad_invalid_inn": "Check the tax id: 9 digits (STIR), 10 or 12 digits (INN) or 14 digits (PINFL)",
+    "moysklad_date_order": "The start date must be on or before the end date",
+    "moysklad_range_too_long": "The period can be at most 366 days",
+    "retailcrm_invalid_url": "Enter your RetailCRM address, e.g. https://name.retailcrm.ru. It must be a public domain name, not an IP or a local address.",
+    "retailcrm_invalid_key": "Paste the API key from RetailCRM: Settings → Integration → API keys (16–128 letters and digits).",
+    "retailcrm_missing_scopes": "This API key can't read orders. Allow order_read for it in RetailCRM.",
+    "retailcrm_invalid_id": "Must be a numeric internal id.",
+    "retailcrm_invalid_number": "Not a valid order number.",
+    "retailcrm_invalid_code": "Use a code of letters, digits, - or _.",
+    "retailcrm_item_needs_product": "Give a product for each item.",
+    "retailcrm_nothing_to_create": "Give a customer and/or items.",
+    "telegram_invalid_code_format": "The code must be 5 or 6 digits",
+    "telegram_invalid_chat": "Invalid chat id or @username",
+    "telegram_invalid_phone_code_hash": "The code request is invalid, request a new code"
   },
   "auth": {
     "tagline": "Your AI assistant for business",
@@ -296,7 +350,8 @@
       "passwordText": "Your account is protected with an additional password.",
       "passwordPlaceholder": "Cloud password",
       "confirm": "Confirm"
-    }
+    },
+    "messageTooLong": "Message is too long: {{length}} of {{max}} characters"
   },
   "gmail": {
     "empty": "Inbox is empty",
@@ -320,7 +375,8 @@
       "cc": "Cc",
       "subject": "Subject",
       "body": "Message",
-      "bodyPlaceholder": "Compose email"
+      "bodyPlaceholder": "Compose email",
+      "bcc": "Bcc"
     },
     "card": {
       "description": "Connect your Google account to read, send and reply to email.",
@@ -377,7 +433,9 @@
       "step3": "Copy the webhook URL and paste it here.",
       "webhookPlaceholder": "https://yourportal.bitrix24.com/rest/1/…/",
       "connectFailed": "Could not connect the portal"
-    }
+    },
+    "commentTooLong": "The comment is too long: {{length}} of {{max}} characters.",
+    "invalidRecord": "This CRM record link is not valid."
   },
   "notifications": {
     "channelName": "Task results",
@@ -663,7 +721,9 @@
     "noTabs": "This spreadsheet has no tabs with cells",
     "openInSheets": "Open in Google Sheets",
     "openFailed": "Couldn't open the spreadsheet.",
-    "pickTab": "Choose a sheet"
+    "pickTab": "Choose a sheet",
+    "invalidLink": "This link doesn't open a spreadsheet",
+    "invalidLinkText": "Open the spreadsheet from the Google Sheets list instead."
   },
   "moysklad": {
     "card": {

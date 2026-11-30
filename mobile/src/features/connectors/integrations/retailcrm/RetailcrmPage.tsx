@@ -11,6 +11,7 @@ import { useDebounced } from '@/lib/useDebounced';
 import { SEARCH_CONTAINER } from '../../components';
 import type { RetailcrmTab } from './retailcrm.api';
 import { RetailcrmList } from './components/RetailcrmList';
+import { cleanSearch, SEARCH_MAX } from './retailcrm.validation';
 
 const SEARCH_DEBOUNCE_MS = 400;
 const TABS: RetailcrmTab[] = ['orders', 'customers'];
@@ -21,8 +22,8 @@ export function RetailcrmPage() {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
-  const isSearchPending = search.trim() !== debouncedSearch;
+  const debouncedSearch = cleanSearch(useDebounced(search, SEARCH_DEBOUNCE_MS));
+  const isSearchPending = cleanSearch(search) !== debouncedSearch;
   const tab = TABS[index] ?? 'orders';
 
   const tabs: PagerTab[] = [
@@ -39,6 +40,7 @@ export function RetailcrmPage() {
           placeholder={tab === 'orders' ? t('retailcrm.searchOrders') : t('retailcrm.searchCustomers')}
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={SEARCH_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
       </PageHeader>

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ExternalLink } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 
@@ -9,7 +9,7 @@ import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { SkeletonList } from '@/components/Skeleton';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { formatMoney, formatPhone, fullDate } from '@/lib/format';
 import { CARD_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
 import { useColors } from '@/lib/theme';
@@ -19,6 +19,8 @@ import { isNotConnectedError } from '../../errors';
 import type { RetailcrmCustomerDetail } from './retailcrm.api';
 import { useAddRetailcrmNote, useRetailcrmCustomer } from './retailcrm.hooks';
 import { openInRetailcrm } from './retailcrm.links';
+import { checkNote } from './retailcrm.validation';
+import { FieldError } from './components/FieldError';
 import { FieldRows, mailHref, telHref } from './components/FieldRows';
 import { NoteCard } from './components/NoteCard';
 import { OrderRow } from './components/OrderRow';
@@ -34,6 +36,14 @@ export function RetailcrmCustomerPage() {
   const addNote = useAddRetailcrmNote(id);
   const [draft, setDraft] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [noteServerError, setNoteServerError] = useState<string | null>(null);
+  const noteCheck = useMemo(() => checkNote(draft), [draft]);
+  const noteError = noteServerError ?? (noteCheck.error && noteCheck.error !== 'required' ? noteCheck.error : null);
+
+  const onDraftChange = (value: string) => {
+    setDraft(value);
+    setNoteServerError(null);
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -45,13 +55,14 @@ export function RetailcrmCustomerPage() {
   };
 
   const send = async () => {
-    const text = draft.trim();
-    if (!text || addNote.isPending) return;
+    if (noteCheck.error || noteServerError || addNote.isPending) return;
     try {
-      await addNote.mutateAsync(text);
+      await addNote.mutateAsync(noteCheck.value);
       setDraft('');
     } catch (e) {
-      Alert.alert(t('retailcrm.noteNotAdded'), errorMessage(e));
+      const fieldCode = parseApiError(e).fields.text;
+      if (fieldCode) setNoteServerError(fieldCode);
+      else Alert.alert(t('retailcrm.noteNotAdded'), errorMessage(e));
     }
   };
 
@@ -170,10 +181,11 @@ export function RetailcrmCustomerPage() {
           {() => (query.data ? renderCustomer(query.data) : null)}
         </AsyncState>
       </FeatureBoundary>
+      {query.data ? <FieldError code={noteError} className="px-5 pt-1" /> : null}
       {query.data ? (
         <ComposerBar
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={onDraftChange}
           onSend={() => void send()}
           sending={addNote.isPending}
           placeholder={t('retailcrm.notePlaceholder')}

@@ -230,7 +230,7 @@ describe.each([
     placeholder: 'bitrix.card.webhookPlaceholder',
     path: '/api/v1/connectors/bitrix24/connect',
     field: 'webhook_url',
-    value: 'https://shop.bitrix24.ru/rest/1/abc/',
+    value: 'https://shop.bitrix24.ru/rest/1/abcd1234efgh5678/',
     name: 'Bitrix24',
     failed: 'bitrix.card.connectFailed',
   },
@@ -239,7 +239,7 @@ describe.each([
     placeholder: 'billz.card.keyPlaceholder',
     path: '/api/v1/connectors/billz/connect',
     field: 'secret_key',
-    value: 'sk_live_123',
+    value: 'sk_live_1234567890',
     name: 'BILLZ',
     failed: 'billz.card.connectFailed',
   },
@@ -248,7 +248,7 @@ describe.each([
     placeholder: 'moysklad.card.tokenPlaceholder',
     path: '/api/v1/connectors/moysklad/connect',
     field: 'token',
-    value: 'tok_123',
+    value: '0cbfc512618efa7d5fa306250bca064c1169b37c',
     name: 'МойСклад',
     failed: 'moysklad.card.connectFailed',
   },
@@ -309,19 +309,19 @@ describe('RetailCRM card: connect', () => {
     expect(connectButton()).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.urlLabel')), 'https://shop.retailcrm.ru');
     expect(connectButton()).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), 'key');
+    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), 'testApiKey1234567890');
     expect(connectButton()).toBeEnabled();
   });
 
   it('posts url and api_key trimmed, then clears both fields', async () => {
     await renderCard('retailcrm', undefined);
     await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.urlLabel')), ' https://shop.retailcrm.ru ');
-    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), ' key123 ');
+    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), ' testApiKey1234567890 ');
     await fireEvent.press(connectButton());
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/connectors/retailcrm/connect', {
         url: 'https://shop.retailcrm.ru',
-        api_key: 'key123',
+        api_key: 'testApiKey1234567890',
       }),
     );
     await waitFor(() => expect(screen.getByLabelText(t('retailcrm.card.urlLabel'))).toHaveDisplayValue(''));
@@ -331,8 +331,8 @@ describe('RetailCRM card: connect', () => {
   it('alerts on failure', async () => {
     api.post.mockRejectedValueOnce(httpError(400, { detail: {} }));
     await renderCard('retailcrm', undefined);
-    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.urlLabel')), 'https://x');
-    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), 'k');
+    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.urlLabel')), 'https://shop.retailcrm.ru');
+    await fireEvent.changeText(screen.getByLabelText(t('retailcrm.card.keyLabel')), 'testApiKey1234567890');
     await fireEvent.press(connectButton());
     await waitFor(() => expect(alert).toHaveBeenCalledWith('RetailCRM', t('retailcrm.card.connectFailed')));
   });

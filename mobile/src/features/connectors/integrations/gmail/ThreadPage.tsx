@@ -11,15 +11,17 @@ import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Skeleton } from '@/components/Skeleton';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { CARD_SURFACE } from '@/lib/screen';
 import { useColors } from '@/lib/theme';
 
 import { NotConnected } from '../../components';
 import { isNotConnectedError } from '../../errors';
 import { GMAIL_NAME } from './components/GmailConnectorCard';
+import { FieldError } from './components/FieldError';
 import { MessageCard } from './components/MessageCard';
 import { useGmailReply, useGmailThread } from './gmail.hooks';
+import { validateGmailBody } from './gmail.validation';
 
 /** One email thread with a reply box. */
 export function GmailThreadPage() {
@@ -30,6 +32,7 @@ export function GmailThreadPage() {
   const threadId = params.threadId ?? '';
   const [reply, setReply] = useState('');
   const [replying, setReplying] = useState(false);
+  const [replyServerError, setReplyServerError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const query = useGmailThread(threadId);
@@ -37,14 +40,28 @@ export function GmailThreadPage() {
   const messages = query.data?.messages ?? [];
   const title = query.data?.subject || params.subject || t('gmail.noSubject');
 
+  // same rules as the server; "required" stays silent (the button is just disabled)
+  const replyError = validateGmailBody(reply);
+  const shownReplyError = replyServerError ?? (replyError && replyError !== 'required' ? replyError : null);
+
+  const changeReply = (text: string) => {
+    setReply(text);
+    setReplyServerError(null);
+  };
+
   const send = async () => {
     const body = reply.trim();
-    if (!body || sendReply.isPending) return;
+    if (replyError || sendReply.isPending) return;
     try {
       await sendReply.mutateAsync(body);
       setReply('');
       setReplying(false);
     } catch (e) {
+      const code = parseApiError(e).fields.body;
+      if (code) {
+        setReplyServerError(code);
+        return;
+      }
       Alert.alert(t('gmail.replyNotSent'), errorMessage(e));
     }
   };
@@ -108,11 +125,12 @@ export function GmailThreadPage() {
             <>
               <AppTextInput
                 value={reply}
-                onChangeText={setReply}
+                onChangeText={changeReply}
                 placeholder={t('gmail.replyPlaceholder')}
                 multiline
                 autoFocus
               />
+              <FieldError code={shownReplyError} />
               <View className="mt-2.5 flex-row gap-2.5">
                 <PrimaryButton
                   size="md"
@@ -126,7 +144,7 @@ export function GmailThreadPage() {
                   label={t('gmail.send')}
                   icon={Send}
                   onPress={() => void send()}
-                  disabled={!reply.trim()}
+                  disabled={!!replyError}
                   loading={sendReply.isPending}
                   className="flex-1"
                 />
