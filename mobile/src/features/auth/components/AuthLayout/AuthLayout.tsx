@@ -1,8 +1,9 @@
-import { ChevronLeft, Sparkles } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { KeyboardAwareForm } from '@/components/KeyboardAwareForm';
 import { useColors } from '@/lib/theme';
 
@@ -45,9 +46,7 @@ export function AuthLayout({
         }
         contentContainerStyle={[styles.container, onBack ? styles.containerWithHeader : null]}
       >
-        <View style={[styles.logo, { backgroundColor: c.primary }]}>
-          <Sparkles size={30} color="#fff" />
-        </View>
+        <AppLogo size={60} style={styles.logo} />
         <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
           {title}
         </Text>
@@ -64,15 +63,7 @@ const styles = StyleSheet.create({
   back: { padding: 4, alignSelf: 'flex-start' },
   container: { flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: 56 },
   containerWithHeader: { paddingTop: 8 },
-  logo: {
-    width: 60,
-    height: 60,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
+  logo: { alignSelf: 'center', marginBottom: 16 },
   title: { fontSize: 26, fontWeight: '700', textAlign: 'center' },
   subtitle: { fontSize: 15, textAlign: 'center', marginTop: 6, lineHeight: 21 },
   body: { marginTop: 28 },

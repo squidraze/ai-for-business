@@ -7,12 +7,12 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRootNavigationState, 
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FadeSwitch } from '@/components/FadeSwitch';
+import { AppLogo } from '@/components/AppLogo';
 import { SplashSkeleton } from '@/components/Skeleton';
 import { AuthProvider, useAuth } from '@/features/auth';
 import { usePushNotifications } from '@/features/notifications';
@@ -46,11 +46,7 @@ function RootStack() {
     <FadeSwitch stateKey={status === 'loading' ? 'splash' : 'app'} appear style={{ backgroundColor: c.bg }}>
       {status === 'loading' ? (
         <SplashSkeleton
-          logo={
-            <View style={[styles.logo, { backgroundColor: c.primary }]}>
-              <Sparkles size={30} color="#fff" />
-            </View>
-          }
+          logo={<AppLogo size={60} />}
         />
       ) : (
         <Stack
@@ -102,7 +98,6 @@ function RootStack() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  logo: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 });
 
 export default function RootLayout() {
