@@ -744,7 +744,7 @@
       "shops_other": "{{count}} shops",
       "open": "Open BILLZ",
       "step1": "In BILLZ: Settings → Company → Integration keys → New key.",
-      "step2": "Give it a name, e.g. forBusiness.",
+      "step2": "Give it a name, e.g. Nerian.",
       "step3": "In the key's role, also enable reports, sales and debts — by default it only sees products and customers.",
       "step4": "Copy the key and paste it here.",
       "keyPlaceholder": "Integration key",
