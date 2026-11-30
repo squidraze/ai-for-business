@@ -97,7 +97,9 @@ Google $25 разово) и бюджет продвижения (таргет в
   `CLAUDE.md`). Вкладки: чаты, коннекторы, профиль; отдельные экраны
   Telegram, Gmail, Bitrix24. Тема — свой `src/lib/theme.ts` (светлая и тёмная),
   i18n в мобилке пока нет. Bundle id `ai.forbusiness.demo`. Пока проверялось
-  только на Android.
+  только на Android. OTA-обновления — expo-updates + EAS Update (проект
+  `@sardorvs/forbusiness`, каналы `preview` из `main` и `production` из `prod`,
+  `runtimeVersion` = `version`): `docs/mobile/ota-updates.md`.
 - **webview/** — экран чата с ИИ: React 19 + Vite, собирается в один
   `index.html` и грузится в мобилке через WebView. Общается с нативом по
   postMessage-мосту (`src/bridge/protocol.ts`); все HTTP-запросы делает натив.
