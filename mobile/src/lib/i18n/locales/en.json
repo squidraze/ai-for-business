@@ -923,5 +923,11 @@
       "keyPlaceholder": "Paste the API key",
       "connectFailed": "Could not connect RetailCRM"
     }
+  },
+  "updates": {
+    "title": "Update ready",
+    "message": "A new version of the app has been downloaded. Restart now to use it, or it will apply next time you open the app.",
+    "restart": "Restart",
+    "later": "Later"
   }
 }

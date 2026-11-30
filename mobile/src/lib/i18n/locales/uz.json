@@ -923,5 +923,11 @@
       "keyPlaceholder": "API kalitini qo‘ying",
       "connectFailed": "RetailCRM ni ulab bo‘lmadi"
     }
+  },
+  "updates": {
+    "title": "Yangilanish tayyor",
+    "message": "Ilovaning yangi versiyasi yuklab olindi. Hozir qayta ishga tushiring yoki u keyingi ochilishda qo‘llanadi.",
+    "restart": "Qayta ishga tushirish",
+    "later": "Keyinroq"
   }
 }
