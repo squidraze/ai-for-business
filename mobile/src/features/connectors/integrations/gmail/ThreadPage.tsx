@@ -17,8 +17,8 @@ import { useColors } from '@/lib/theme';
 
 import { NotConnected } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import { GMAIL_NAME } from './components/GmailConnectorCard';
-import { FieldError } from './components/FieldError';
 import { MessageCard } from './components/MessageCard';
 import { useGmailReply, useGmailThread } from './gmail.hooks';
 import { validateGmailBody } from './gmail.validation';
@@ -129,8 +129,8 @@ export function GmailThreadPage() {
                 placeholder={t('gmail.replyPlaceholder')}
                 multiline
                 autoFocus
+                error={validationMessage(t, shownReplyError)}
               />
-              <FieldError code={shownReplyError} />
               <View className="mt-2.5 flex-row gap-2.5">
                 <PrimaryButton
                   size="md"

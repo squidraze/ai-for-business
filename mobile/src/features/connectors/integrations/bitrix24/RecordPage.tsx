@@ -28,6 +28,7 @@ import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected, RowDivider } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import {
   isBitrixEntity,
   type BitrixDealDetail,
@@ -114,7 +115,7 @@ function RecordScreen({ entity, id }: { entity: BitrixEntity; id: string }) {
     ? null
     : commentErrorCode === 'too_long'
       ? t('bitrix.commentTooLong', { length: comment.value.length, max: COMMENT_MAX })
-      : t(`validation.${commentErrorCode}`, { defaultValue: t('validation.invalid') });
+      : validationMessage(t, commentErrorCode);
 
   const onChangeDraft = (value: string) => {
     setDraft(value);
@@ -267,15 +268,6 @@ function RecordScreen({ entity, id }: { entity: BitrixEntity; id: string }) {
           {() => (query.data ? renderDetail(query.data) : null)}
         </AsyncState>
       </FeatureBoundary>
-      {query.data && commentError ? (
-        <Text
-          accessibilityRole="alert"
-          className="px-4 pb-1.5 pt-2 text-sm"
-          style={{ color: c.danger, backgroundColor: c.card }}
-        >
-          {commentError}
-        </Text>
-      ) : null}
       {query.data ? (
         <ComposerBar
           value={draft}
@@ -283,6 +275,8 @@ function RecordScreen({ entity, id }: { entity: BitrixEntity; id: string }) {
           onSend={() => void send()}
           sending={addComment.isPending}
           placeholder={t('bitrix.commentPlaceholder')}
+          error={commentError}
+          maxLength={COMMENT_MAX + 16}
         />
       ) : null}
     </KeyboardAvoidingView>

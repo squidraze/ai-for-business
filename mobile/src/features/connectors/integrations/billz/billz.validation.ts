@@ -3,6 +3,8 @@
  * same limits, same field codes (`validation.<code>` in the translations).
  */
 
+import { isTooLong, normalizeSearch as normalizeSearchTo, type FieldCheck } from '../../validation';
+
 /** BILLZ doesn't document the integration key format; these are the backend's bounds. */
 export const SECRET_MIN = 8;
 export const SECRET_MAX = 4096;
@@ -15,7 +17,7 @@ const REPORT_MIN_DATE = '2000-01-01';
 export type BillzKeyCode = 'required' | 'too_short' | 'too_long' | 'control_chars' | 'billz_invalid_key';
 export type BillzPeriodCode = 'invalid_date' | 'out_of_range' | 'billz_invalid_range' | 'billz_range_too_long';
 
-export type FieldCheck<C> = { value: string; error: C | null };
+export type { FieldCheck };
 
 // Cc (C0, DEL, C1) and the invisible format characters the backend also rejects (zero-width, BOM, bidi).
 // eslint-disable-next-line no-control-regex
@@ -31,18 +33,18 @@ export function checkSecretKey(raw: string | null | undefined): FieldCheck<Billz
   const value = (raw ?? '').trim();
   if (!value) return { value, error: 'required' };
   if (CONTROL_RE.test(value)) return { value, error: 'control_chars' };
-  if (value.length > SECRET_MAX) return { value, error: 'too_long' };
+  if (isTooLong(value, SECRET_MAX)) return { value, error: 'too_long' };
   if (!SECRET_RE.test(value)) return { value, error: 'billz_invalid_key' };
   if (value.length < SECRET_MIN) return { value, error: 'too_short' };
   return { value, error: null };
 }
 
 /**
- * A search string safe to send: control characters (pasted line breaks, tabs) become spaces,
- * then it is trimmed and cut to `SEARCH_MAX`, so typing never ends in a 422.
+ * The shared search normalisation with BILLZ's wider control class (invisible format characters
+ * become spaces too), cut to the backend's `SEARCH_MAX`.
  */
 export function normalizeSearch(raw: string | null | undefined): string {
-  return (raw ?? '').replace(CONTROL_GLOBAL_RE, ' ').trim().slice(0, SEARCH_MAX).trim();
+  return normalizeSearchTo(raw, SEARCH_MAX, CONTROL_GLOBAL_RE);
 }
 
 /** A BILLZ customer / shop id: a UUID (any version). */

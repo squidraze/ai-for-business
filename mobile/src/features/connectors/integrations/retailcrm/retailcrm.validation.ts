@@ -7,6 +7,17 @@
  * passes here can still come back as `retailcrm_invalid_url`.
  */
 
+import {
+  hasControlChars,
+  hasTextControlChars,
+  HTTPS_URL_RE,
+  isPublicHostName,
+  isTooLong,
+  normalizeSearch,
+  SCHEME_RE,
+  type FieldCheck as SharedFieldCheck,
+} from '../../validation';
+
 /** Longest system address the backend accepts. */
 export const URL_MAX = 300;
 /** API key length bounds (letters, digits, `_`, `-`). */
@@ -24,17 +35,10 @@ export type RetailcrmFieldCode =
   | 'retailcrm_invalid_url'
   | 'retailcrm_invalid_key';
 
-export type FieldCheck = { value: string; error: RetailcrmFieldCode | null };
+export type FieldCheck = SharedFieldCheck<RetailcrmFieldCode>;
 
 // eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/;
-// keeps \t \n \r: notes may span lines
-// eslint-disable-next-line no-control-regex
-const CONTROL_MULTILINE_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
-const URL_RE = /^https:\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i;
-const HOST_RE = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
-const INTERNAL_SUFFIXES = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.corp', '.arpa'];
+const CONTROL_RUNS_RE = /[\u0000-\u001f\u007f]+/g;
 const KEY_RE = new RegExp(`^[A-Za-z0-9_-]{${KEY_MIN},${KEY_MAX}}$`);
 
 const badUrl = (value: string): FieldCheck => ({ value, error: 'retailcrm_invalid_url' });
@@ -46,10 +50,10 @@ const badUrl = (value: string): FieldCheck => ({ value, error: 'retailcrm_invali
 export function checkUrl(raw: string | null | undefined): FieldCheck {
   let value = (raw ?? '').trim();
   if (!value) return { value, error: 'required' };
-  if (value.length > URL_MAX) return { value, error: 'too_long' };
-  if (/\s|\\/.test(value) || CONTROL_RE.test(value)) return badUrl(value);
+  if (isTooLong(value, URL_MAX)) return { value, error: 'too_long' };
+  if (/\s|\\/.test(value) || hasControlChars(value)) return badUrl(value);
   if (!SCHEME_RE.test(value)) value = `https://${value}`;
-  const m = URL_RE.exec(value);
+  const m = HTTPS_URL_RE.exec(value);
   if (!m) return badUrl(value); // http://, ftp://, javascript:…
   const authority = m[1];
   if (authority.includes('@') || authority.startsWith('[')) return badUrl(value); // user:pass@, IPv6 literal
@@ -62,15 +66,7 @@ export function checkUrl(raw: string | null | undefined): FieldCheck {
     const ok = /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(host) && host.length <= 253;
     return ok ? { value: `https://${host}`, error: null } : badUrl(value);
   }
-  if (
-    host === 'localhost' ||
-    !HOST_RE.test(host) ||
-    INTERNAL_SUFFIXES.some((suffix) => host.endsWith(suffix)) ||
-    /^[0-9.]+$/.test(host) ||
-    /^(0x[0-9a-f]+\.?)+$/i.test(host)
-  ) {
-    return badUrl(value);
-  }
+  if (!isPublicHostName(host)) return badUrl(value);
   return { value: `https://${host}`, error: null };
 }
 
@@ -78,7 +74,7 @@ export function checkUrl(raw: string | null | undefined): FieldCheck {
 export function checkApiKey(raw: string | null | undefined): FieldCheck {
   const value = (raw ?? '').trim();
   if (!value) return { value, error: 'required' };
-  if (value.length > KEY_MAX) return { value, error: 'too_long' };
+  if (isTooLong(value, KEY_MAX)) return { value, error: 'too_long' };
   if (!KEY_RE.test(value)) return { value, error: 'retailcrm_invalid_key' };
   return { value, error: null };
 }
@@ -87,15 +83,17 @@ export function checkApiKey(raw: string | null | undefined): FieldCheck {
 export function checkNote(raw: string | null | undefined): FieldCheck {
   const value = (raw ?? '').trim();
   if (!value) return { value, error: 'required' };
-  if (value.length > NOTE_MAX) return { value, error: 'too_long' };
-  if (CONTROL_MULTILINE_RE.test(value)) return { value, error: 'control_chars' };
+  if (isTooLong(value, NOTE_MAX)) return { value, error: 'too_long' };
+  if (hasTextControlChars(value)) return { value, error: 'control_chars' };
   return { value, error: null };
 }
 
-/** The search string as sent: trimmed, one line, at most SEARCH_MAX characters (never an error). */
+/**
+ * The search string as sent: trimmed, one line, at most SEARCH_MAX characters (never an error).
+ * Unlike the other integrations, a run of control characters collapses into a single space.
+ */
 export function cleanSearch(raw: string | null | undefined): string {
-  // eslint-disable-next-line no-control-regex
-  return (raw ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, SEARCH_MAX).trim();
+  return normalizeSearch(raw, SEARCH_MAX, CONTROL_RUNS_RE);
 }
 
 /** Server error → the connect-form field it belongs to (422 `fields`, or a 400 code about that field). */

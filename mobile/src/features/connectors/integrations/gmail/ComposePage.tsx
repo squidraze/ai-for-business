@@ -11,7 +11,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { errorMessage, parseApiError } from '@/lib/api';
 import { useColors } from '@/lib/theme';
 
-import { FieldError } from './components/FieldError';
+import { validationMessage } from '../../validation';
 import { useGmailSend } from './gmail.hooks';
 import {
   GMAIL_ADDRESS_FIELD_MAX,
@@ -39,7 +39,8 @@ export function GmailComposePage() {
   const isValid = Object.values(errors).every((e) => !e);
   const canSend = isValid && !sending;
 
-  const errorFor = (field: Field) => serverErrors[field] ?? (touched[field] ? errors[field] : null);
+  const errorFor = (field: Field) =>
+    validationMessage(t, serverErrors[field] ?? (touched[field] ? errors[field] : null));
 
   const change = (field: Field) => (text: string) => {
     setValues((v) => ({ ...v, [field]: text }));
@@ -92,68 +93,58 @@ export function GmailComposePage() {
         header={<PageHeader title={t('gmail.newEmail.title')} action={headerAction} />}
         contentContainerStyle={{ padding: 16, gap: 12 }}
       >
-        <View>
-          <AppTextInput
-            label={t('gmail.newEmail.to')}
-            value={values.to}
-            onChangeText={change('to')}
-            onBlur={blur('to')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            autoFocus
-            maxLength={GMAIL_ADDRESS_FIELD_MAX}
-            placeholder={t('gmail.newEmail.toPlaceholder')}
-          />
-          <FieldError code={errorFor('to')} />
-        </View>
-        <View>
-          <AppTextInput
-            label={t('gmail.newEmail.cc')}
-            value={values.cc}
-            onChangeText={change('cc')}
-            onBlur={blur('cc')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            maxLength={GMAIL_ADDRESS_FIELD_MAX}
-          />
-          <FieldError code={errorFor('cc')} />
-        </View>
-        <View>
-          <AppTextInput
-            label={t('gmail.newEmail.bcc')}
-            value={values.bcc}
-            onChangeText={change('bcc')}
-            onBlur={blur('bcc')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            maxLength={GMAIL_ADDRESS_FIELD_MAX}
-          />
-          <FieldError code={errorFor('bcc')} />
-        </View>
-        <View>
-          <AppTextInput
-            label={t('gmail.newEmail.subject')}
-            value={values.subject}
-            onChangeText={change('subject')}
-            onBlur={blur('subject')}
-            maxLength={GMAIL_SUBJECT_MAX}
-          />
-          <FieldError code={errorFor('subject')} />
-        </View>
-        <View>
-          <AppTextInput
-            label={t('gmail.newEmail.body')}
-            value={values.body}
-            onChangeText={change('body')}
-            onBlur={blur('body')}
-            multiline
-            placeholder={t('gmail.newEmail.bodyPlaceholder')}
-          />
-          <FieldError code={errorFor('body')} />
-        </View>
+        <AppTextInput
+          label={t('gmail.newEmail.to')}
+          value={values.to}
+          onChangeText={change('to')}
+          onBlur={blur('to')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoFocus
+          maxLength={GMAIL_ADDRESS_FIELD_MAX}
+          placeholder={t('gmail.newEmail.toPlaceholder')}
+          error={errorFor('to')}
+        />
+        <AppTextInput
+          label={t('gmail.newEmail.cc')}
+          value={values.cc}
+          onChangeText={change('cc')}
+          onBlur={blur('cc')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          maxLength={GMAIL_ADDRESS_FIELD_MAX}
+          error={errorFor('cc')}
+        />
+        <AppTextInput
+          label={t('gmail.newEmail.bcc')}
+          value={values.bcc}
+          onChangeText={change('bcc')}
+          onBlur={blur('bcc')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          maxLength={GMAIL_ADDRESS_FIELD_MAX}
+          error={errorFor('bcc')}
+        />
+        <AppTextInput
+          label={t('gmail.newEmail.subject')}
+          value={values.subject}
+          onChangeText={change('subject')}
+          onBlur={blur('subject')}
+          maxLength={GMAIL_SUBJECT_MAX}
+          error={errorFor('subject')}
+        />
+        <AppTextInput
+          label={t('gmail.newEmail.body')}
+          value={values.body}
+          onChangeText={change('body')}
+          onBlur={blur('body')}
+          multiline
+          placeholder={t('gmail.newEmail.bodyPlaceholder')}
+          error={errorFor('body')}
+        />
         <KeyboardTarget>
           <PrimaryButton
             size="base"

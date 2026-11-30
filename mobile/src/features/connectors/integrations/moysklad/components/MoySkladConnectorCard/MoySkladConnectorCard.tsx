@@ -7,13 +7,13 @@ import { Alert } from 'react-native';
 import { errorMessage, parseApiError } from '@/lib/api';
 import { joinParts } from '@/lib/format';
 
-import { ConnectedActions, ConnectorCard } from '../../../../components';
+import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
+import { validationMessage } from '../../../../validation';
 import { moyskladApi, type MoySkladAccount } from '../../moysklad.api';
 import { useConnectMoySklad } from '../../moysklad.hooks';
-import { checkToken } from '../../moysklad.validation';
-import { MoySkladTokenField } from '../MoySkladTokenField';
+import { checkToken, TOKEN_MAX } from '../../moysklad.validation';
 
 export const MOYSKLAD_NAME = 'МойСклад';
 const TINT = '#1e6fd9';
@@ -32,9 +32,7 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
   const check = useMemo(() => checkToken(token), [token]);
   // "required" is not an error to show on an untouched field: Connect is simply disabled.
   const errorCode = serverError ?? (check.error && check.error !== 'required' ? check.error : null);
-  const fieldError = errorCode
-    ? t(`validation.${errorCode}`, { defaultValue: t('validation.invalid') })
-    : null;
+  const fieldError = validationMessage(t, errorCode);
 
   const onChangeText = (value: string) => {
     setToken(value);
@@ -78,7 +76,7 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
           disconnecting={disconnect.isPending}
         />
       ) : (
-        <MoySkladTokenField
+        <WebhookField
           steps={[t('moysklad.card.step1'), t('moysklad.card.step2'), t('moysklad.card.step3')]}
           value={token}
           onChangeText={onChangeText}
@@ -87,6 +85,10 @@ export function MoySkladConnectorCard({ status }: ConnectorCardProps) {
           canSubmit={!check.error && !serverError}
           loading={connectMoySklad.isPending}
           placeholder={t('moysklad.card.tokenPlaceholder')}
+          keyboardType="default"
+          textContentType="none"
+          // room for a pasted "Bearer " prefix and surrounding spaces; the rule itself is TOKEN_MAX
+          maxLength={TOKEN_MAX + 16}
         />
       )}
     </ConnectorCard>

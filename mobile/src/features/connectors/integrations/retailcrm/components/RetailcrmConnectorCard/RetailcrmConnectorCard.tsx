@@ -14,10 +14,10 @@ import { ConnectedActions, ConnectorCard } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import { useConnectorsScroll } from '../../../../scrollContext';
 import type { ConnectorCardProps } from '../../../../types';
+import { validationMessage } from '../../../../validation';
 import { retailcrmApi, type RetailcrmAccount } from '../../retailcrm.api';
 import { useConnectRetailcrm } from '../../retailcrm.hooks';
 import { checkApiKey, checkUrl, connectFieldErrors, KEY_MAX, URL_MAX } from '../../retailcrm.validation';
-import { FieldError } from '../FieldError';
 
 export const RETAILCRM_NAME = 'RetailCRM';
 const TINT = '#6f3ff5';
@@ -113,9 +113,9 @@ export function RetailcrmConnectorCard({ status }: ConnectorCardProps) {
             returnKeyType="next"
             editable={!connectRetailcrm.isPending}
             onFocus={revealEnd}
+            error={validationMessage(t, urlError)}
+            containerClassName="mb-3"
           />
-          <FieldError code={urlError} />
-          <View className="mb-3" />
           <AppTextInput
             label={t('retailcrm.card.keyLabel')}
             value={apiKey}
@@ -132,9 +132,9 @@ export function RetailcrmConnectorCard({ status }: ConnectorCardProps) {
             editable={!connectRetailcrm.isPending}
             onSubmitEditing={submit}
             onFocus={revealEnd}
+            error={validationMessage(t, keyError)}
+            containerClassName="mb-3"
           />
-          <FieldError code={keyError} />
-          <View className="mb-3" />
           <PrimaryButton
             size="md"
             label={t('connectors.connect')}

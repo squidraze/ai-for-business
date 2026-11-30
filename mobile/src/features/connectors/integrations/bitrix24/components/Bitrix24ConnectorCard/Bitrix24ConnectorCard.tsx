@@ -7,13 +7,13 @@ import { Alert } from 'react-native';
 import { errorMessage, parseApiError } from '@/lib/api';
 import { joinParts } from '@/lib/format';
 
-import { ConnectedActions, ConnectorCard } from '../../../../components';
+import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
+import { validationMessage } from '../../../../validation';
 import { bitrixApi, type BitrixAccount } from '../../bitrix24.api';
 import { useConnectBitrix } from '../../bitrix24.hooks';
-import { checkWebhook } from '../../bitrix24.validation';
-import { Bitrix24WebhookField } from '../Bitrix24WebhookField';
+import { checkWebhook, WEBHOOK_MAX } from '../../bitrix24.validation';
 
 export const BITRIX24_NAME = 'Bitrix24';
 const TINT = '#2fc6f6';
@@ -32,7 +32,7 @@ export function Bitrix24ConnectorCard({ status }: ConnectorCardProps) {
   const check = useMemo(() => checkWebhook(webhookUrl), [webhookUrl]);
   // "required" is not an error to show on an untouched field: Connect is simply disabled.
   const errorCode = serverError ?? (check.error && check.error !== 'required' ? check.error : null);
-  const fieldError = errorCode ? t(`validation.${errorCode}`, { defaultValue: t('validation.invalid') }) : null;
+  const fieldError = validationMessage(t, errorCode);
 
   const onChangeText = (value: string) => {
     setWebhookUrl(value);
@@ -76,7 +76,7 @@ export function Bitrix24ConnectorCard({ status }: ConnectorCardProps) {
           disconnecting={disconnect.isPending}
         />
       ) : (
-        <Bitrix24WebhookField
+        <WebhookField
           steps={[t('bitrix.card.step1'), t('bitrix.card.step2'), t('bitrix.card.step3')]}
           value={webhookUrl}
           onChangeText={onChangeText}
@@ -85,6 +85,7 @@ export function Bitrix24ConnectorCard({ status }: ConnectorCardProps) {
           canSubmit={!check.error && !serverError && !connectBitrix.isPending}
           loading={connectBitrix.isPending}
           placeholder={t('bitrix.card.webhookPlaceholder')}
+          maxLength={WEBHOOK_MAX + 16}
         />
       )}
     </ConnectorCard>

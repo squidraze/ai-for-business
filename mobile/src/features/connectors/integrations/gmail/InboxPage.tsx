@@ -8,6 +8,7 @@ import { AsyncState } from '@/components/AsyncState';
 import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { FieldError } from '@/components/FieldError';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyView } from '@/components/StateView';
 import { errorMessage } from '@/lib/api';
@@ -17,9 +18,9 @@ import { useDebounced } from '@/lib/useDebounced';
 
 import { NotConnected, RowDivider, SEARCH_CONTAINER } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import { GMAIL_NAME } from './components/GmailConnectorCard';
 import { ThreadRow } from './components/ThreadRow';
-import { FieldError } from './components/FieldError';
 import { useGmailThreads } from './gmail.hooks';
 import { GMAIL_QUERY_MAX, validateGmailQuery } from './gmail.validation';
 
@@ -75,7 +76,7 @@ export function GmailInboxPage() {
           maxLength={GMAIL_QUERY_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
-        <FieldError code={searchError} />
+        <FieldError message={validationMessage(t, searchError)} />
       </PageHeader>
       <FeatureBoundary name="gmail/threads" onReset={() => void query.refetch()} fullScreen>
         <AsyncState

@@ -4,6 +4,8 @@
  * error code, translated as `validation.<code>`, or null.
  */
 
+import { hasTextControlChars, isTooLong, utf8Length } from '../../validation';
+
 export type GmailFieldCode =
   | 'required'
   | 'invalid'
@@ -28,9 +30,6 @@ const NAMED_RE = /^(.*?)\s*<([^<>]*)>$/;
 const LINE_SEPARATORS = String.fromCharCode(0x2028, 0x2029);
 // eslint-disable-next-line no-control-regex
 const CONTROL_RE = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f${LINE_SEPARATORS}]`);
-// Body text keeps tabs and line breaks.
-// eslint-disable-next-line no-control-regex
-const BODY_CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 export type ParsedRecipients = { addresses: string[]; error: GmailFieldCode | null };
 
@@ -61,7 +60,7 @@ function bareAddress(item: string): { name: string; addr: string } {
 /** A typed To / Cc / Bcc field → de-duplicated addresses (as typed) or the first error. */
 export function parseGmailRecipients(value: string): ParsedRecipients {
   const text = value ?? '';
-  if (text.length > GMAIL_ADDRESS_FIELD_MAX) return { addresses: [], error: 'too_long' };
+  if (isTooLong(text, GMAIL_ADDRESS_FIELD_MAX)) return { addresses: [], error: 'too_long' };
   if (CONTROL_RE.test(text)) return { addresses: [], error: 'control_chars' };
   const addresses: string[] = [];
   const seen = new Set<string>();
@@ -99,21 +98,13 @@ export function validateGmailSubject(value: string): GmailFieldCode | null {
   return null;
 }
 
-function utf8Length(value: string): number {
-  let bytes = 0;
-  for (const ch of value) {
-    const cp = ch.codePointAt(0) ?? 0;
-    bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
-  }
-  return bytes;
-}
-
 /** Email / reply text: not blank, line breaks allowed, at most 1 MB of UTF-8. */
 export function validateGmailBody(value: string): GmailFieldCode | null {
   const body = value ?? '';
   if (!body.trim()) return 'required';
-  if (BODY_CONTROL_RE.test(body)) return 'control_chars';
-  if (body.length > GMAIL_BODY_MAX_BYTES || utf8Length(body) > GMAIL_BODY_MAX_BYTES) return 'too_long';
+  // body text keeps tabs and line breaks
+  if (hasTextControlChars(body)) return 'control_chars';
+  if (isTooLong(body, GMAIL_BODY_MAX_BYTES) || utf8Length(body) > GMAIL_BODY_MAX_BYTES) return 'too_long';
   return null;
 }
 

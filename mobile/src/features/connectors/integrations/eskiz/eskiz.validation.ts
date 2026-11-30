@@ -4,6 +4,8 @@
  * error code, translated as `validation.<code>`, or null.
  */
 
+import { CC_CHARS_RE, isTooLong } from '../../validation';
+
 export type EskizFieldCode = 'required' | 'invalid' | 'invalid_email' | 'too_long' | 'control_chars' | 'out_of_range';
 
 export const ESKIZ_EMAIL_MAX = 254;
@@ -19,8 +21,7 @@ export type EskizPeriodValue = (typeof ESKIZ_PERIODS)[number];
 // local@domain.tld, no spaces; the server runs a full RFC check on top.
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 // C0 controls and DEL..C1, like unicodedata category "Cc" on the server.
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL_RE = CC_CHARS_RE;
 
 /** The email is trimmed but keeps its case: Eskiz gets it as typed. */
 export function normalizeEskizEmail(value: string): string {
@@ -30,7 +31,7 @@ export function normalizeEskizEmail(value: string): string {
 export function validateEskizEmail(value: string): EskizFieldCode | null {
   const email = normalizeEskizEmail(value);
   if (!email) return 'required';
-  if (email.length > ESKIZ_EMAIL_MAX || CONTROL_RE.test(email) || !EMAIL_RE.test(email)) return 'invalid_email';
+  if (isTooLong(email, ESKIZ_EMAIL_MAX) || CONTROL_RE.test(email) || !EMAIL_RE.test(email)) return 'invalid_email';
   return null;
 }
 
@@ -38,7 +39,7 @@ export function validateEskizEmail(value: string): EskizFieldCode | null {
 export function validateEskizPassword(value: string): EskizFieldCode | null {
   const password = value ?? '';
   if (!password) return 'required';
-  if (password.length > ESKIZ_PASSWORD_MAX) return 'too_long';
+  if (isTooLong(password, ESKIZ_PASSWORD_MAX)) return 'too_long';
   if (CONTROL_RE.test(password)) return 'control_chars';
   return null;
 }

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
+import { Text, View, type TextInputProps } from 'react-native';
 
 import { AppTextInput } from '@/components/AppTextInput';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -8,17 +8,48 @@ import { INSET_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
 import { useConnectorsScroll } from '../../scrollContext';
 
 export interface WebhookFieldProps {
-  /** Numbered "how to get the URL" steps above the field. */
+  /** Numbered "how to get the URL / key" steps above the field. */
   steps: string[];
   value: string;
   onChangeText: (value: string) => void;
   onSubmit: () => void;
   loading?: boolean;
   placeholder?: string;
+  /** Translated error under the field (a client rule or the server's field code). */
+  error?: string | null;
+  /** Whether Connect is enabled; defaults to "the field is not blank". */
+  canSubmit?: boolean;
+  /** `url` by default; a token or key field passes `default`. */
+  keyboardType?: TextInputProps['keyboardType'];
+  /** `URL` by default; a token or key field passes `none`. */
+  textContentType?: TextInputProps['textContentType'];
+  secureTextEntry?: boolean;
+  maxLength?: number;
+  /** `off` by default: a pasted secret must not be offered as autofill later. */
+  autoComplete?: TextInputProps['autoComplete'];
+  accessibilityLabel?: string;
 }
 
-/** Connect an integration by pasting a webhook / API URL. */
-export function WebhookField({ steps, value, onChangeText, onSubmit, loading, placeholder }: WebhookFieldProps) {
+/**
+ * Connect an integration by pasting a webhook URL, an API token or a key: steps, the field
+ * with its error, Connect.
+ */
+export function WebhookField({
+  steps,
+  value,
+  onChangeText,
+  onSubmit,
+  loading,
+  placeholder,
+  error,
+  canSubmit,
+  keyboardType = 'url',
+  textContentType = 'URL',
+  secureTextEntry,
+  maxLength,
+  autoComplete = 'off',
+  accessibilityLabel,
+}: WebhookFieldProps) {
   const { t } = useTranslation();
   const { revealEnd } = useConnectorsScroll();
   return (
@@ -38,21 +69,28 @@ export function WebhookField({ steps, value, onChangeText, onSubmit, loading, pl
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
+        accessibilityLabel={accessibilityLabel}
         autoCapitalize="none"
         autoCorrect={false}
-        keyboardType="url"
-        textContentType="URL"
+        autoComplete={autoComplete}
+        importantForAutofill="no"
+        spellCheck={false}
+        keyboardType={keyboardType}
+        textContentType={textContentType}
+        secureTextEntry={secureTextEntry}
+        maxLength={maxLength}
         returnKeyType="done"
         editable={!loading}
         onSubmitEditing={onSubmit}
         onFocus={revealEnd}
+        error={error}
         containerClassName="mb-3"
       />
       <PrimaryButton
         size="md"
         label={t('connectors.connect')}
         onPress={onSubmit}
-        disabled={!value.trim()}
+        disabled={!(canSubmit ?? !!value.trim())}
         loading={loading}
       />
     </View>

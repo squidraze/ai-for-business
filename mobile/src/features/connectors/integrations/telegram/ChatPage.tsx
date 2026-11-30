@@ -2,7 +2,7 @@ import { MessageCircle } from 'lucide-react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Text } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
 
 import { AsyncState } from '@/components/AsyncState';
 import { FeatureBoundary } from '@/components/FeatureBoundary';
@@ -14,6 +14,7 @@ import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import { MessageBubble } from './components/MessageBubble';
 import { TELEGRAM_NAME } from './components/TelegramConnectorCard';
 import { useTelegramChat } from './telegram.hooks';
@@ -22,7 +23,7 @@ import { MESSAGE_MAX, validateMessageText } from './telegram.validation';
 /** One Telegram chat: messages (newest at the bottom, older on scroll) and a composer. */
 export function TelegramChatPage() {
   const c = useColors();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ chatId: string; title?: string; type?: string }>();
   const chatId = params.chatId ?? '';
   const isGroup = params.type === 'group' || params.type === 'channel';
@@ -39,8 +40,7 @@ export function TelegramChatPage() {
   const textErrorCode = serverTextError ?? clientTextError;
   const describeTextError = (code: string) => {
     if (code === 'too_long') return t('telegram.messageTooLong', { length: text.length, max: MESSAGE_MAX });
-    const key = `validation.${code}`;
-    return i18n.exists(key) ? t(key) : t('validation.invalid');
+    return validationMessage(t, code);
   };
 
   const onChangeDraft = (value: string) => {
@@ -111,20 +111,14 @@ export function TelegramChatPage() {
           />
         </AsyncState>
       </FeatureBoundary>
-      {textErrorCode ? (
-        <Text
-          accessibilityRole="alert"
-          style={{ color: c.danger, backgroundColor: c.card, fontSize: 13, paddingHorizontal: 16, paddingTop: 6 }}
-        >
-          {describeTextError(textErrorCode)}
-        </Text>
-      ) : null}
       <ComposerBar
         value={draft}
         onChangeText={onChangeDraft}
         onSend={() => void onSend()}
         sending={sending}
         placeholder={t('telegram.messagePlaceholder')}
+        error={textErrorCode ? describeTextError(textErrorCode) : null}
+        maxLength={MESSAGE_MAX + 16}
       />
     </KeyboardAvoidingView>
   );

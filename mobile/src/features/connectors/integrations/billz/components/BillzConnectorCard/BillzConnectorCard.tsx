@@ -7,13 +7,13 @@ import { Alert } from 'react-native';
 import { errorMessage, parseApiError } from '@/lib/api';
 import { joinParts } from '@/lib/format';
 
-import { ConnectedActions, ConnectorCard } from '../../../../components';
+import { ConnectedActions, ConnectorCard, WebhookField } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
+import { validationMessage } from '../../../../validation';
 import { billzApi, type BillzAccount } from '../../billz.api';
 import { useConnectBillz } from '../../billz.hooks';
-import { checkSecretKey } from '../../billz.validation';
-import { BillzKeyField } from '../BillzKeyField';
+import { checkSecretKey, SECRET_MAX } from '../../billz.validation';
 
 export const BILLZ_NAME = 'BILLZ';
 const TINT = '#4f46e5';
@@ -33,7 +33,7 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
   const check = useMemo(() => checkSecretKey(secretKey), [secretKey]);
   // "required" is not an error to show on an untouched field: Connect is simply disabled.
   const errorCode = serverError ?? (check.error && check.error !== 'required' ? check.error : null);
-  const fieldError = errorCode ? t(`validation.${errorCode}`, { defaultValue: t('validation.invalid') }) : null;
+  const fieldError = validationMessage(t, errorCode);
 
   const onChangeText = (value: string) => {
     setSecretKey(value);
@@ -77,7 +77,7 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
           disconnecting={disconnect.isPending}
         />
       ) : (
-        <BillzKeyField
+        <WebhookField
           steps={[t('billz.card.step1'), t('billz.card.step2'), t('billz.card.step3'), t('billz.card.step4')]}
           value={secretKey}
           onChangeText={onChangeText}
@@ -86,6 +86,10 @@ export function BillzConnectorCard({ status }: ConnectorCardProps) {
           canSubmit={!check.error && !serverError}
           loading={connectBillz.isPending}
           placeholder={t('billz.card.keyPlaceholder')}
+          keyboardType="default"
+          textContentType="none"
+          // room for pasted surrounding spaces; the rule itself is SECRET_MAX
+          maxLength={SECRET_MAX + 16}
         />
       )}
     </ConnectorCard>

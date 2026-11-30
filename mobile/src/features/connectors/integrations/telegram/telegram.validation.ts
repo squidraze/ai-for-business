@@ -4,6 +4,8 @@
  * error code (translated as `validation.<code>`) or null.
  */
 
+import { CONTROL_CHARS_GLOBAL_RE, hasControlChars, hasTextControlChars, isTooLong } from '../../validation';
+
 export type TelegramValidationCode =
   | 'required'
   | 'invalid_phone'
@@ -29,13 +31,6 @@ const NUMERIC_RE = /^-?[0-9]+$/;
 const INT64_MIN = BigInt('-9223372036854775808');
 const INT64_MAX = BigInt('9223372036854775807');
 const SAVED_ALIASES = new Set(['me', 'self', 'saved', 'saved messages']);
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/;
-// message text keeps tab and line breaks
-// eslint-disable-next-line no-control-regex
-const TEXT_CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE_GLOBAL = /[\u0000-\u001f\u007f]/g;
 
 /** `+998 (90) 123-45-67` → `+998901234567`; what the backend stores. Garbage is returned as typed. */
 export function normalizePhone(value: string): string {
@@ -72,14 +67,15 @@ export function validatePassword(value: string): TelegramValidationCode | null {
 /** Message text as it will be sent (not trimmed); empty is "nothing to send", not an error. */
 export function validateMessageText(value: string): TelegramValidationCode | null {
   if (!value.trim()) return 'required';
-  if (value.length > MESSAGE_MAX) return 'too_long';
-  if (TEXT_CONTROL_RE.test(value)) return 'control_chars';
+  if (isTooLong(value, MESSAGE_MAX)) return 'too_long';
+  // message text keeps tab and line breaks
+  if (hasTextControlChars(value)) return 'control_chars';
   return null;
 }
 
 /** Search box: drop control characters and cut to the backend limit, so a request never 422s. */
 export function sanitizeQuery(value: string, max: number = DIALOG_QUERY_MAX): string {
-  return value.replace(CONTROL_RE_GLOBAL, '').slice(0, max);
+  return value.replace(CONTROL_CHARS_GLOBAL_RE, '').slice(0, max);
 }
 
 /** A chat reference: numeric id in int64 range, `@username`, `me`, or a chat title. */
@@ -93,7 +89,7 @@ export function validateChat(value: string, { allowTitle = true } = {}): Telegra
   if (v.startsWith('@')) return USERNAME_RE.test(v) ? null : 'telegram_invalid_chat';
   if (SAVED_ALIASES.has(v.toLowerCase())) return null;
   if (!allowTitle) return 'telegram_invalid_chat';
-  if (v.length > CHAT_TITLE_MAX) return 'too_long';
-  if (CONTROL_RE.test(v)) return 'control_chars';
+  if (isTooLong(v, CHAT_TITLE_MAX)) return 'too_long';
+  if (hasControlChars(v)) return 'control_chars';
   return null;
 }

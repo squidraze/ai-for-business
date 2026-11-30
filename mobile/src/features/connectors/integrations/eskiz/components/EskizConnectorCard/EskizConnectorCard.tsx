@@ -9,12 +9,12 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { errorMessage, parseApiError } from '@/lib/api';
 import { formatMoney, joinParts } from '@/lib/format';
 import { INSET_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
-import { useColors } from '@/lib/theme';
 
 import { ConnectedActions, ConnectorCard } from '../../../../components';
 import { useDisconnect } from '../../../../connectors.hooks';
 import { useConnectorsScroll } from '../../../../scrollContext';
 import type { ConnectorCardProps } from '../../../../types';
+import { validationMessage } from '../../../../validation';
 import { eskizApi, type EskizAccount } from '../../eskiz.api';
 import { useConnectEskiz } from '../../eskiz.hooks';
 import {
@@ -31,7 +31,6 @@ const TINT = '#1d6ff2';
 /** Eskiz SMS on the Connectors tab; connects with the email and password of the Eskiz cabinet. */
 export function EskizConnectorCard({ status }: ConnectorCardProps) {
   const { t } = useTranslation();
-  const c = useColors();
   const { revealEnd } = useConnectorsScroll();
   const disconnect = useDisconnect({ name: ESKIZ_NAME, disconnect: eskizApi.disconnect });
   const connectEskiz = useConnectEskiz();
@@ -78,13 +77,6 @@ export function EskizConnectorCard({ status }: ConnectorCardProps) {
       },
     );
   };
-
-  const fieldError = (code: string | null) =>
-    code ? (
-      <Text className="mb-2.5 -mt-1.5 px-1 text-[13px]" style={{ color: c.danger }} accessibilityLiveRegion="polite">
-        {t(`validation.${code}`, { defaultValue: t('validation.invalid') })}
-      </Text>
-    ) : null;
 
   const steps = [t('eskiz.card.step1'), t('eskiz.card.step2'), t('eskiz.card.step3')];
 
@@ -137,9 +129,9 @@ export function EskizConnectorCard({ status }: ConnectorCardProps) {
             returnKeyType="next"
             editable={!connectEskiz.isPending}
             onFocus={revealEnd}
+            error={validationMessage(t, emailCode)}
             containerClassName="mb-2.5"
           />
-          {fieldError(emailCode)}
           <AppTextInput
             value={password}
             onChangeText={(value) => {
@@ -158,9 +150,9 @@ export function EskizConnectorCard({ status }: ConnectorCardProps) {
             editable={!connectEskiz.isPending}
             onSubmitEditing={submit}
             onFocus={revealEnd}
+            error={validationMessage(t, passwordCode)}
             containerClassName="mb-3"
           />
-          {fieldError(passwordCode)}
           <PrimaryButton
             size="md"
             label={t('connectors.connect')}

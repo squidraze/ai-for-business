@@ -16,11 +16,11 @@ import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected, RowDivider } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import type { RetailcrmCustomerDetail } from './retailcrm.api';
 import { useAddRetailcrmNote, useRetailcrmCustomer } from './retailcrm.hooks';
 import { openInRetailcrm } from './retailcrm.links';
-import { checkNote } from './retailcrm.validation';
-import { FieldError } from './components/FieldError';
+import { checkNote, NOTE_MAX } from './retailcrm.validation';
 import { FieldRows, mailHref, telHref } from './components/FieldRows';
 import { NoteCard } from './components/NoteCard';
 import { OrderRow } from './components/OrderRow';
@@ -181,7 +181,6 @@ export function RetailcrmCustomerPage() {
           {() => (query.data ? renderCustomer(query.data) : null)}
         </AsyncState>
       </FeatureBoundary>
-      {query.data ? <FieldError code={noteError} className="px-5 pt-1" /> : null}
       {query.data ? (
         <ComposerBar
           value={draft}
@@ -189,6 +188,8 @@ export function RetailcrmCustomerPage() {
           onSend={() => void send()}
           sending={addNote.isPending}
           placeholder={t('retailcrm.notePlaceholder')}
+          error={validationMessage(t, noteError)}
+          maxLength={NOTE_MAX + 16}
         />
       ) : null}
     </KeyboardAvoidingView>

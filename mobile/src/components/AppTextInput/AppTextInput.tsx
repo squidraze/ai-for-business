@@ -3,6 +3,8 @@ import { Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useColors } from '@/lib/theme';
 
+import { FieldError } from '../FieldError';
+
 /**
  * The app's single source of truth for text inputs — one rounded, theme-aware
  * field used everywhere so every input looks identical. Use this instead of
@@ -11,7 +13,9 @@ import { useColors } from '@/lib/theme';
  * screens can't drift into their own one-off input styles.
  *
  * Pass `label` for the muted caption above the field. Set `multiline` for a
- * taller text area (min 140px, top-aligned text). Everything else is a normal
+ * taller text area (min 140px, top-aligned text). Pass `error` (already
+ * translated) to show the shared `FieldError` line under the field; screen
+ * readers also get it as the field's hint. Everything else is a normal
  * `TextInputProps`, and a `ref` forwards to the underlying `TextInput`.
  * Only outer spacing is caller-owned, via `containerClassName`.
  */
@@ -22,6 +26,8 @@ export interface AppTextInputProps extends Omit<TextInputProps, 'style' | 'class
   multiline?: boolean;
   /** Layout-only classes for the outer wrapper — margins between fields, etc. */
   containerClassName?: string;
+  /** Translated error shown under the field; nothing is shown when it is empty. */
+  error?: string | null;
 }
 
 // iOS pushes single-line text/placeholder toward the bottom when a custom
@@ -31,7 +37,7 @@ const FONT_STYLE = { fontSize: 16 } as const;
 const TEXT_ALIGN = { multiline: 'top', single: 'center' } as const;
 
 export const AppTextInput = forwardRef<ComponentRef<typeof TextInput>, AppTextInputProps>(
-  ({ label, multiline = false, containerClassName = '', ...inputProps }, ref) => {
+  ({ label, multiline = false, containerClassName = '', error, accessibilityHint, ...inputProps }, ref) => {
     const { scheme } = useColors();
     const isDark = scheme === 'dark';
 
@@ -49,12 +55,14 @@ export const AppTextInput = forwardRef<ComponentRef<typeof TextInput>, AppTextIn
           placeholderTextColor={placeholderColor}
           textAlignVertical={multiline ? TEXT_ALIGN.multiline : TEXT_ALIGN.single}
           accessibilityLabel={label}
+          accessibilityHint={error || accessibilityHint}
           className={`rounded-2xl px-4 py-3.5 ${inputBg} ${inputText} ${
             multiline ? 'min-h-[140px]' : ''
           }`}
           style={FONT_STYLE}
           {...inputProps}
         />
+        <FieldError message={error} />
       </View>
     );
   },
