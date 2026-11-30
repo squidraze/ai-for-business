@@ -10,20 +10,22 @@ import { useDisconnect } from '../../../../connectors.hooks';
 import type { ConnectorCardProps } from '../../../../types';
 import { telegramApi, type TelegramAccount } from '../../telegram.api';
 
+/** Brand name, not translated; the card adds the translated "(full account)" suffix. */
 export const TELEGRAM_NAME = 'Telegram';
 const TINT = '#29a9eb';
 
-/** Telegram on the Connectors tab. */
+/** Telegram through the user's own account (MTProto) on the Connectors tab — the advanced option. */
 export function TelegramConnectorCard({ status }: ConnectorCardProps) {
   const { t } = useTranslation();
-  const disconnect = useDisconnect({ name: TELEGRAM_NAME, disconnect: telegramApi.logout });
+  const title = t('telegram.card.title', { name: TELEGRAM_NAME });
+  const disconnect = useDisconnect({ name: title, disconnect: telegramApi.logout });
   const connected = !!status?.connected;
   const account = (status?.account ?? null) as TelegramAccount | null;
   const username = typeof account?.username === 'string' && account.username ? `@${account.username}` : null;
 
   return (
     <ConnectorCard
-      name={TELEGRAM_NAME}
+      name={title}
       icon={Send}
       tint={TINT}
       connected={connected}

@@ -56,6 +56,29 @@ register_messages({
 
 _lock = UserLocks()
 
+# Defensive copies of the schema rules (app/integrations/gmail/schemas.py is the boundary;
+# these protect direct callers and values that come back from Google).
+_ID_RE = re.compile(r"^[0-9a-fA-F]{1,32}$")
+_CRLF_RE = re.compile(r"[\r\n\x00]")
+
+
+def _check_id(value: str) -> str:
+    if not isinstance(value, str) or not _ID_RE.fullmatch(value):
+        raise _err(400, "invalid_request", "Invalid Gmail id")
+    return value
+
+
+def _header_value(value: str, field: str) -> str:
+    """A header we were given: CR/LF would inject headers, so refuse it."""
+    if _CRLF_RE.search(value or ""):
+        raise _err(400, "invalid_request", f"{field}: line breaks are not allowed")
+    return value
+
+
+def _from_provider(value: str | None) -> str:
+    """A header copied from a Gmail message (To, Message-ID...): unfold, never inject."""
+    return _CRLF_RE.sub(" ", value or "").strip()
+
 
 def _err(status_code: int, code: str, message: str) -> IntegrationError:
     return IntegrationError(status_code, f"{ID}_{code}", message)
@@ -245,6 +268,8 @@ async def _api(user_id: int, method: str, path: str, *, params: dict | None = No
             if r.status_code == 401:
                 _delete(user_id)
                 raise _not_connected()
+            if r.status_code == 403:
+                raise _err(403, "forbidden", f"Gmail refused access: {_google_error(r)}")
             if r.status_code == 404:
                 raise _err(404, "not_found", "Not found in Gmail")
             if r.status_code == 429:
@@ -329,7 +354,7 @@ async def list_threads(user_id: int, q: str | None = None, max_results: int = 20
         params["labelIds"] = label
     async with http_client(30) as http:
         data = await _api(user_id, "GET", "/threads", params=params, http=http)
-        ids = [t["id"] for t in data.get("threads") or []]
+        ids = [t["id"] for t in data.get("threads") or [] if _ID_RE.fullmatch(str(t.get("id") or ""))]
         sem = asyncio.Semaphore(10)
 
         async def one(tid: str) -> dict | None:
@@ -397,6 +422,21 @@ def _strip_html(s: str) -> str:
     return s.strip()
 
 
+def _attachments(payload: dict) -> list[dict]:
+    """Files attached to a message (name, type, size) — listed, not downloaded."""
+    out: list[dict] = []
+
+    def walk(p: dict) -> None:
+        if p.get("filename"):
+            out.append({"filename": p["filename"], "mime_type": p.get("mimeType") or "",
+                        "size": (p.get("body") or {}).get("size")})
+        for sub in p.get("parts") or []:
+            walk(sub)
+
+    walk(payload or {})
+    return out
+
+
 def _body_text(payload: dict) -> str:
     plain: list[str] = []
     html: list[str] = []
@@ -421,6 +461,7 @@ def _body_text(payload: dict) -> str:
 
 
 async def get_thread(user_id: int, thread_id: str) -> dict:
+    _check_id(thread_id)
     t = await _api(user_id, "GET", f"/threads/{thread_id}", params={"format": "full"})
     msgs = t.get("messages") or []
     out = []
@@ -434,6 +475,7 @@ async def get_thread(user_id: int, thread_id: str) -> dict:
             "date": _iso_date(m),
             "subject": h.get("subject", ""),
             "body_text": _body_text(m.get("payload") or {}),
+            "attachments": _attachments(m.get("payload") or {}),
             "snippet": html_lib.unescape(m.get("snippet") or ""),
             "unread": "UNREAD" in (m.get("labelIds") or []),
         })
@@ -454,26 +496,32 @@ def _norm_addrs(value: str | list[str] | None) -> str:
 
 
 async def send_email(user_id: int, to: str | list[str], subject: str, body: str,
-                     cc: str | list[str] | None = None) -> dict:
+                     cc: str | list[str] | None = None, bcc: str | list[str] | None = None) -> dict:
     to_s = _norm_addrs(to)
     if not to_s or "@" not in to_s:
         raise _err(400, "recipient_required", "Recipient address is required")
+    if not (body or "").strip():
+        raise _err(400, "empty_message", "Email text is empty")
     msg = EmailMessage()
-    msg["To"] = to_s
+    msg["To"] = _header_value(to_s, "to")
     if _norm_addrs(cc):
-        msg["Cc"] = _norm_addrs(cc)
-    msg["Subject"] = subject or ""
+        msg["Cc"] = _header_value(_norm_addrs(cc), "cc")
+    if _norm_addrs(bcc):
+        msg["Bcc"] = _header_value(_norm_addrs(bcc), "bcc")
+    msg["Subject"] = _header_value(subject or "", "subject")
     profile = _row(user_id)
     if profile and profile.email:
-        msg["From"] = profile.email
-    msg.set_content(body or "")
+        msg["From"] = _from_provider(profile.email)
+    msg.set_content(body)
     sent = await _api(user_id, "POST", "/messages/send", json={"raw": _raw(msg)})
     return {"id": sent.get("id"), "thread_id": sent.get("threadId")}
 
 
 async def reply(user_id: int, thread_id: str, body: str) -> dict:
+    _check_id(thread_id)
     if not (body or "").strip():
         raise _err(400, "empty_message", "Reply text is empty")
+    # /users/me/threads/{id} only finds the connected account's own threads: a foreign id is a 404
     t = await _api(user_id, "GET", f"/threads/{thread_id}", params={
         "format": "metadata",
         "metadataHeaders": ["Subject", "From", "To", "Cc", "Reply-To", "Message-ID", "References"],
@@ -488,24 +536,24 @@ async def reply(user_id: int, thread_id: str, body: str) -> dict:
     from_addr = parseaddr(h.get("from", ""))[1].lower()
     is_ours = "SENT" in (last.get("labelIds") or []) or (me and from_addr == me)
     if is_ours:
-        to = h.get("to", "")
+        to = _from_provider(h.get("to"))
     else:
-        to = h.get("reply-to") or h.get("from", "")
+        to = _from_provider(h.get("reply-to")) or _from_provider(h.get("from"))
     if not to:
         raise _err(400, "invalid_request", "Can't tell who to reply to")
-    subject = _headers(msgs[0]).get("subject") or h.get("subject") or ""
+    subject = _from_provider(_headers(msgs[0]).get("subject") or h.get("subject"))[:900]
     if not re.match(r"(?i)^re:", subject.strip()):
         subject = f"Re: {subject}".strip()
 
     msg = EmailMessage()
     msg["To"] = to
     if me:
-        msg["From"] = row.email
+        msg["From"] = _from_provider(row.email)
     msg["Subject"] = subject
-    mid = h.get("message-id")
+    mid = _from_provider(h.get("message-id"))
     if mid:
         msg["In-Reply-To"] = mid
-        refs = (h.get("references") or "").strip()
+        refs = _from_provider(h.get("references"))
         msg["References"] = f"{refs} {mid}".strip() if mid not in refs else refs
     msg.set_content(body)
     sent = await _api(user_id, "POST", "/messages/send",
@@ -514,6 +562,7 @@ async def reply(user_id: int, thread_id: str, body: str) -> dict:
 
 
 async def mark_read(user_id: int, thread_id: str) -> None:
+    _check_id(thread_id)
     await _api(user_id, "POST", f"/threads/{thread_id}/modify", json={"removeLabelIds": ["UNREAD"]})
 
 

@@ -499,6 +499,16 @@ async def _loop(run_uuid: str, user_id: int, em: Emitter, partial: dict) -> None
                     _persist_tool(db, conv, run, c["id"], c["name"], msg)
                     db.commit()
                 continue
+            # invalid args never reach an approval card or the provider: the model gets the reason
+            c["args"], invalid = tool.check(c["args"])
+            if invalid:
+                await em.emit("ai.tool_result", {"tool": c["name"], "tool_call_id": c["id"], "content": invalid})
+                with SessionLocal() as db:
+                    run = db.scalar(select(Run).where(Run.uuid == run_uuid))
+                    conv = db.get(Conversation, run.conversation_id)
+                    _persist_tool(db, conv, run, c["id"], c["name"], invalid)
+                    db.commit()
+                continue
             if tool.gated:
                 with SessionLocal() as db:
                     allowed = _is_allowed(db, user_id, conv_id, tool.name)

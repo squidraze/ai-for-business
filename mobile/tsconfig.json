@@ -12,5 +12,12 @@
     "**/*.ts",
     "**/*.tsx",
     "nativewind-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "jest",
+    "src/test",
+    "**/*.test.ts",
+    "**/*.test.tsx"
   ]
 }

@@ -53,6 +53,14 @@ FIELD_MESSAGES: dict[str, str] = {
     "password_equals_email": "Password must not be the same as the email",
     "name_too_long": "Name must be at most 100 characters",
     "invalid_code_format": "The code must be 6 digits",
+    # generic, shared by integrations (app/integrations/*/schemas.py)
+    "too_long": "This value is too long",
+    "too_short": "This value is too short",
+    "out_of_range": "This value is out of range",
+    "invalid_phone": "Enter a valid phone number",
+    "invalid_url": "Enter a valid https:// address",
+    "invalid_date": "Enter a valid date",
+    "control_chars": "This value contains invalid characters",
 }
 
 # pydantic built-in error types that mean "missing / empty"
@@ -80,7 +88,11 @@ def _field_name(err: dict) -> str | None:
     ctx_field = (err.get("ctx") or {}).get("field")
     if ctx_field:
         return str(ctx_field)
-    loc = [p for p in err.get("loc", ()) if isinstance(p, str) and p not in ("body", "query", "path", "header")]
+    loc = list(err.get("loc", ()))
+    # only the first element names the request part; a field may itself be called "body" or "query"
+    if loc and loc[0] in ("body", "query", "path", "header", "cookie"):
+        loc = loc[1:]
+    loc = [p for p in loc if isinstance(p, str)]
     return loc[-1] if loc else None
 
 
@@ -102,7 +114,11 @@ async def _validation_error_handler(_: Request, exc: RequestValidationError) -> 
         if name and name not in fields:
             fields[name] = code
             if first_message is None:
-                first_message = FIELD_MESSAGES.get(code) if code != "invalid" else err.get("msg")
+                if code == err.get("type") and err.get("msg"):
+                    # a PydanticCustomError raised by our validator: its message is the specific reason
+                    first_message = err["msg"]
+                else:
+                    first_message = FIELD_MESSAGES.get(code) if code != "invalid" else err.get("msg")
     detail = {
         "code": "validation_error",
         "message": first_message or MESSAGES["validation_error"],

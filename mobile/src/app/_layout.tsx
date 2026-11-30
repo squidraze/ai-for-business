@@ -71,11 +71,24 @@ function RootStack() {
           <Stack.Screen name="telegram/connect" options={{ headerShown: false }} />
           <Stack.Screen name="telegram/index" options={{ headerShown: false }} />
           <Stack.Screen name="telegram/[chatId]" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/connect" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/index" options={{ headerShown: false }} />
+          <Stack.Screen name="telegram-bot/[chatId]" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/index" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/[threadId]" options={{ headerShown: false }} />
           <Stack.Screen name="gmail/compose" options={{ headerShown: false }} />
           <Stack.Screen name="bitrix/index" options={{ headerShown: false }} />
           <Stack.Screen name="bitrix/[entity]/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="sheets/index" options={{ headerShown: false }} />
+          <Stack.Screen name="sheets/[spreadsheetId]" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/index" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/orders/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="retailcrm/customers/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="billz/index" options={{ headerShown: false }} />
+          <Stack.Screen name="billz/client/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="moysklad/index" options={{ headerShown: false }} />
+          <Stack.Screen name="moysklad/orders/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="eskiz/index" options={{ headerShown: false }} />
           <Stack.Screen name="schedules/new" options={{ title: t('schedules.newTitle') }} />
           <Stack.Screen name="schedules/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="schedules/[id]/edit" options={{ title: t('schedules.editTitle') }} />

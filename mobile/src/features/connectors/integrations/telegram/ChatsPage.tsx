@@ -18,6 +18,7 @@ import { isNotConnectedError } from '../../errors';
 import { DialogRow } from './components/DialogRow';
 import { TELEGRAM_NAME } from './components/TelegramConnectorCard';
 import { useTelegramDialogs } from './telegram.hooks';
+import { DIALOG_QUERY_MAX, sanitizeQuery } from './telegram.validation';
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -47,7 +48,8 @@ export function TelegramChatsPage() {
       <PageHeader title={TELEGRAM_NAME}>
         <SearchInput
           value={search}
-          onChangeText={setSearch}
+          onChangeText={(value) => setSearch(sanitizeQuery(value, DIALOG_QUERY_MAX))}
+          maxLength={DIALOG_QUERY_MAX}
           placeholder={t('telegram.searchPlaceholder')}
           autoCapitalize="none"
           containerClassName={SEARCH_CONTAINER}

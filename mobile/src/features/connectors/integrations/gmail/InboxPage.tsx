@@ -8,6 +8,7 @@ import { AsyncState } from '@/components/AsyncState';
 import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { FieldError } from '@/components/FieldError';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyView } from '@/components/StateView';
 import { errorMessage } from '@/lib/api';
@@ -17,9 +18,11 @@ import { useDebounced } from '@/lib/useDebounced';
 
 import { NotConnected, RowDivider, SEARCH_CONTAINER } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import { GMAIL_NAME } from './components/GmailConnectorCard';
 import { ThreadRow } from './components/ThreadRow';
 import { useGmailThreads } from './gmail.hooks';
+import { GMAIL_QUERY_MAX, validateGmailQuery } from './gmail.validation';
 
 const SEARCH_DEBOUNCE_MS = 500;
 
@@ -33,9 +36,12 @@ export function GmailInboxPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
   const isSearchPending = search.trim() !== debouncedSearch;
+  // an invalid query (control chars, too long) is not sent: the server would refuse it with 422
+  const searchError = validateGmailQuery(search);
+  const sentSearch = validateGmailQuery(debouncedSearch) ? '' : debouncedSearch;
   const [refreshing, setRefreshing] = useState(false);
 
-  const query = useGmailThreads(debouncedSearch);
+  const query = useGmailThreads(sentSearch);
   const items = query.data?.pages.flatMap((page) => page.items ?? []) ?? [];
 
   const onRefresh = async () => {
@@ -67,8 +73,10 @@ export function GmailInboxPage() {
           onChangeText={setSearch}
           placeholder={t('gmail.searchPlaceholder')}
           autoCapitalize="none"
+          maxLength={GMAIL_QUERY_MAX}
           containerClassName={SEARCH_CONTAINER}
         />
+        <FieldError message={validationMessage(t, searchError)} />
       </PageHeader>
       <FeatureBoundary name="gmail/threads" onReset={() => void query.refetch()} fullScreen>
         <AsyncState
@@ -104,8 +112,8 @@ export function GmailInboxPage() {
             ListEmptyComponent={
               <EmptyView
                 icon={Mail}
-                title={debouncedSearch ? t('common.nothingFound') : t('gmail.empty')}
-                description={debouncedSearch ? t('gmail.noMatch', { query: debouncedSearch }) : undefined}
+                title={sentSearch ? t('common.nothingFound') : t('gmail.empty')}
+                description={sentSearch ? t('gmail.noMatch', { query: sentSearch }) : undefined}
               />
             }
             renderItem={({ item }) => (

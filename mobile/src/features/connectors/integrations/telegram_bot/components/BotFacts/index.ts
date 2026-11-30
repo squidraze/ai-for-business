@@ -1,0 +1,1 @@
+export { BotFacts } from './BotFacts';

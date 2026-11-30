@@ -21,13 +21,14 @@ import { PageHeader } from '@/components/PageHeader';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { SkeletonList } from '@/components/Skeleton';
 import { ErrorView } from '@/components/StateView';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { formatMoney, fullDate } from '@/lib/format';
 import { CARD_SURFACE, LABEL_TEXT, TERTIARY_LABEL_TEXT } from '@/lib/screen';
 import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected, RowDivider } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import {
   isBitrixEntity,
   type BitrixDealDetail,
@@ -36,6 +37,7 @@ import {
   type BitrixLeadDetail,
 } from './bitrix24.api';
 import { useAddBitrixComment, useBitrixRecord } from './bitrix24.hooks';
+import { checkComment, COMMENT_MAX, isBitrixId } from './bitrix24.validation';
 import { BITRIX24_NAME } from './components/Bitrix24ConnectorCard';
 import { CommentCard } from './components/CommentCard';
 import { StagePill } from './components/StagePill';
@@ -82,11 +84,12 @@ export function BitrixRecordPage() {
   const entity = isBitrixEntity(params.entity) ? params.entity : null;
   const id = params.id ?? '';
 
-  if (!entity)
+  // a malformed id (deep link, old notification) never reaches the API
+  if (!entity || !isBitrixId(id))
     return (
       <View style={{ flex: 1 }}>
         <PageHeader title={BITRIX24_NAME} />
-        <ErrorView message={t('bitrix.unknownType')} />
+        <ErrorView message={entity ? t('bitrix.invalidRecord') : t('bitrix.unknownType')} />
       </View>
     );
 
@@ -97,20 +100,37 @@ function RecordScreen({ entity, id }: { entity: BitrixEntity; id: string }) {
   const c = useColors();
   const { t } = useTranslation();
   const [draft, setDraft] = useState('');
+  // a 422 `fields.text` code from the server, shown until the text changes
+  const [serverCommentError, setServerCommentError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const query = useBitrixRecord(entity, id);
   const addComment = useAddBitrixComment(entity, id);
   const isDeal = entity === 'deals';
   const kind = isDeal ? t('bitrix.deal', { id }) : t('bitrix.lead', { id });
 
+  const comment = checkComment(draft);
+  // empty is "nothing to send" (the button is disabled), not an error to show
+  const commentErrorCode = serverCommentError ?? (comment.error !== 'required' ? comment.error : null);
+  const commentError = !commentErrorCode
+    ? null
+    : commentErrorCode === 'too_long'
+      ? t('bitrix.commentTooLong', { length: comment.value.length, max: COMMENT_MAX })
+      : validationMessage(t, commentErrorCode);
+
+  const onChangeDraft = (value: string) => {
+    setDraft(value);
+    setServerCommentError(null);
+  };
+
   const send = async () => {
-    const text = draft.trim();
-    if (!text || addComment.isPending) return;
+    if (comment.error || addComment.isPending) return;
     try {
-      await addComment.mutateAsync(text);
+      await addComment.mutateAsync(comment.value);
       setDraft('');
     } catch (e) {
-      Alert.alert(t('bitrix.commentNotAdded'), errorMessage(e));
+      const fieldCode = parseApiError(e).fields.text;
+      if (fieldCode) setServerCommentError(fieldCode);
+      else Alert.alert(t('bitrix.commentNotAdded'), errorMessage(e));
     }
   };
 
@@ -251,10 +271,12 @@ function RecordScreen({ entity, id }: { entity: BitrixEntity; id: string }) {
       {query.data ? (
         <ComposerBar
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={onChangeDraft}
           onSend={() => void send()}
           sending={addComment.isPending}
           placeholder={t('bitrix.commentPlaceholder')}
+          error={commentError}
+          maxLength={COMMENT_MAX + 16}
         />
       ) : null}
     </KeyboardAvoidingView>

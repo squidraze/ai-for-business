@@ -9,14 +9,16 @@ import { FeatureBoundary } from '@/components/FeatureBoundary';
 import { PageHeader } from '@/components/PageHeader';
 import { SkeletonList } from '@/components/Skeleton';
 import { EmptyView } from '@/components/StateView';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, parseApiError } from '@/lib/api';
 import { useColors } from '@/lib/theme';
 
 import { ComposerBar, NotConnected } from '../../components';
 import { isNotConnectedError } from '../../errors';
+import { validationMessage } from '../../validation';
 import { MessageBubble } from './components/MessageBubble';
 import { TELEGRAM_NAME } from './components/TelegramConnectorCard';
 import { useTelegramChat } from './telegram.hooks';
+import { MESSAGE_MAX, validateMessageText } from './telegram.validation';
 
 /** One Telegram chat: messages (newest at the bottom, older on scroll) and a composer. */
 export function TelegramChatPage() {
@@ -26,17 +28,37 @@ export function TelegramChatPage() {
   const chatId = params.chatId ?? '';
   const isGroup = params.type === 'group' || params.type === 'channel';
   const [draft, setDraft] = useState('');
+  // a 422 `fields.text` code from the server, shown until the text changes
+  const [serverTextError, setServerTextError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const { latest, messages, loadOlder, loadingOlder, send, sending } = useTelegramChat(chatId);
 
+  const text = draft.trim();
+  // empty is "nothing to send" (the button is disabled), not an error to show
+  const clientTextError = text ? validateMessageText(text) : null;
+  const textErrorCode = serverTextError ?? clientTextError;
+  const describeTextError = (code: string) => {
+    if (code === 'too_long') return t('telegram.messageTooLong', { length: text.length, max: MESSAGE_MAX });
+    return validationMessage(t, code);
+  };
+
+  const onChangeDraft = (value: string) => {
+    setDraft(value);
+    setServerTextError(null);
+  };
+
   const onSend = async () => {
-    const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sending || clientTextError) return;
     try {
       await send(text);
       setDraft('');
     } catch (e) {
+      const fieldCode = parseApiError(e).fields.text;
+      if (fieldCode) {
+        setServerTextError(fieldCode);
+        return;
+      }
       Alert.alert(t('telegram.notSent'), errorMessage(e));
     }
   };
@@ -91,10 +113,12 @@ export function TelegramChatPage() {
       </FeatureBoundary>
       <ComposerBar
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={onChangeDraft}
         onSend={() => void onSend()}
         sending={sending}
         placeholder={t('telegram.messagePlaceholder')}
+        error={textErrorCode ? describeTextError(textErrorCode) : null}
+        maxLength={MESSAGE_MAX + 16}
       />
     </KeyboardAvoidingView>
   );

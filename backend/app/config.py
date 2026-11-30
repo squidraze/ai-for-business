@@ -35,6 +35,16 @@ class Settings(BaseSettings):
     # connectors
     TELEGRAM_API_ID: int = 0
     TELEGRAM_API_HASH: str = ""
+    # Telegram Business bot (integration `telegram_bot`): token from @BotFather; empty = bot off
+    TELEGRAM_BOT_TOKEN: str = ""
+    # updates arrive only by webhook: https base URL Telegram can reach; empty = BACKEND_PUBLIC_URL
+    TELEGRAM_BOT_PUBLIC_URL: str = ""
+    # checked against X-Telegram-Bot-Api-Secret-Token on every webhook call; empty = derived from the token
+    TELEGRAM_BOT_WEBHOOK_SECRET: str = ""
+    # stored business messages older than this are deleted (personal data: keep only what the AI needs)
+    TELEGRAM_BOT_MESSAGE_RETENTION_DAYS: int = 90
+    # encryption key for connector secrets at rest (Fernet, urlsafe base64 of 32 bytes); empty = dev, stored as is
+    SECRETS_ENCRYPTION_KEY: str = ""
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
 
@@ -73,6 +83,7 @@ class Settings(BaseSettings):
         "EMAIL_CODE_MAX_ATTEMPTS",
         "SCHEDULER_TICK_SECONDS",
         "SCHEDULE_MAX_PER_USER",
+        "TELEGRAM_BOT_MESSAGE_RETENTION_DAYS",
         mode="before",
     )
     @classmethod

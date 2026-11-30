@@ -33,7 +33,8 @@ export function ConnectorCard({
 }: ConnectorCardProps) {
   const { t } = useTranslation();
   const shadow = useCardShadow();
-  const lines = (account?.lines ?? []).filter((line): line is string => !!line);
+  // Only non-empty strings: an object from a changed API must not crash the render.
+  const lines = (account?.lines ?? []).filter((line): line is string => typeof line === 'string' && !!line.trim());
 
   return (
     <View className={`${CARD_SURFACE} p-4`} style={shadow}>

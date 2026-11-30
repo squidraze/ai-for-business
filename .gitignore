@@ -15,3 +15,5 @@ dist/
 mobile/android/
 mobile/ios/
 .DS_Store
+.coverage
+coverage/

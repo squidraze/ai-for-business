@@ -10,6 +10,7 @@ import { useDebounced } from '@/lib/useDebounced';
 
 import { SEARCH_CONTAINER } from '../../components';
 import type { BitrixEntity } from './bitrix24.api';
+import { normalizeSearch } from './bitrix24.validation';
 import { RecordList } from './components/RecordList';
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -21,8 +22,9 @@ export function BitrixCrmPage() {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS).trim();
-  const isSearchPending = search.trim() !== debouncedSearch;
+  // what the API will get: no control characters, at most SEARCH_MAX (typing never ends in a 422)
+  const debouncedSearch = normalizeSearch(useDebounced(search, SEARCH_DEBOUNCE_MS));
+  const isSearchPending = normalizeSearch(search) !== debouncedSearch;
   const entity = ENTITIES[index] ?? 'deals';
 
   const tabs: PagerTab[] = [

@@ -1,0 +1,1 @@
+export { CustomerRow } from './CustomerRow';

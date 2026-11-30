@@ -20,14 +20,15 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.integrations.base import http_client
 from app.integrations.bitrix24.models import BitrixConnection
+from app.integrations.bitrix24.schemas import ID_RE, parse_webhook
 from app.integrations.errors import IntegrationError, NotConnected, common_messages, register_messages
+from app.lib.url_guard import UnsafeUrl, ensure_public_host
 
 log = logging.getLogger("integrations.bitrix24")
 
 ID = "bitrix24"
 NOT_CONNECTED = "Bitrix24 is not connected"
 PAGE = 50
-_WEBHOOK_RE = re.compile(r"^https?://[^/\s]+(/[^\s]*)?/rest/\d+/[A-Za-z0-9_-]+/?$")
 
 # Bitrix allows ~2 requests/s per portal; keep this process polite.
 _sem = asyncio.Semaphore(2)
@@ -54,11 +55,25 @@ def _row(user_id: int) -> BitrixConnection | None:
         return db.scalar(select(BitrixConnection).where(BitrixConnection.user_id == user_id))
 
 
-def _base(user_id: int) -> str:
-    row = _row(user_id)
+def _stored_url(row: BitrixConnection | None) -> str | None:
+    """The stored webhook if it still passes the static SSRF rules, else None.
+
+    A webhook saved before the rules existed (http://, an IP, a sub-path) counts as
+    "not connected": the user reconnects with a proper one."""
     if row is None or not row.webhook_url:
+        return None
+    try:
+        return parse_webhook(row.webhook_url)
+    except UnsafeUrl:
+        log.warning("stored Bitrix24 webhook of user %s fails the URL rules", row.user_id)
+        return None
+
+
+def _base(user_id: int) -> str:
+    url = _stored_url(_row(user_id))
+    if url is None:
         raise NotConnected(ID, NOT_CONNECTED)
-    return row.webhook_url
+    return url
 
 
 def _portal(url: str) -> str:
@@ -67,7 +82,7 @@ def _portal(url: str) -> str:
 
 
 async def is_connected(user_id: int) -> bool:
-    return _row(user_id) is not None
+    return _stored_url(_row(user_id)) is not None
 
 
 def account_summary(user_id: int) -> dict | None:
@@ -78,28 +93,56 @@ def account_summary(user_id: int) -> dict | None:
 # ----------------------------------------------------------------------------- transport
 
 
+async def _ensure_public(base: str, *, field: str | None = None) -> None:
+    """SSRF guard before every request: the portal host must resolve to public addresses only.
+
+    A private address is a bad webhook (400 invalid_webhook). An unresolvable host is a typo
+    while connecting (`field` set → 400 on the field) and a transient outage for a stored one (502)."""
+    host = urlparse(base).hostname or ""
+    try:
+        await ensure_public_host(host)
+    except UnsafeUrl as e:
+        if e.reason == "unresolvable" and field is None:
+            raise _err(502, "unavailable", e.message) from None
+        raise IntegrationError(400, f"{ID}_invalid_webhook", e.message, field=field) from None
+
+
 async def _call_url(base: str, method: str, params: dict | None = None) -> dict:
+    if not re.fullmatch(r"[a-z][a-z0-9_.]{1,80}", method):
+        raise _err(400, "invalid_request", "Invalid Bitrix24 method name")
     url = f"{base}{method}.json"
+    await _ensure_public(base)
     async with _sem:
         for attempt in range(3):
             try:
                 async with http_client(15) as http:
-                    r = await http.post(url, json=params or {})
+                    # never follow redirects: a public portal could bounce us to an internal address
+                    r = await http.post(url, json=params or {}, follow_redirects=False)
             except httpx.HTTPError as e:
                 raise _err(502, "unavailable", f"Bitrix24 is unreachable: {type(e).__name__}") from e
+            if 300 <= r.status_code < 400:
+                raise _err(400, "invalid_webhook", "The portal redirected the request — check the webhook address")
             try:
                 data = r.json()
             except ValueError:
+                if r.status_code >= 500:
+                    raise _err(502, "unavailable", f"Bitrix24 is unavailable (HTTP {r.status_code})")
                 # not the REST API at all (wrong host, portal gone, a proxy page)
                 raise _err(
                     400, "invalid_webhook", f"The portal answered HTTP {r.status_code}, not Bitrix24 REST — check the webhook address"
                 )
-            err = data.get("error") if isinstance(data, dict) else None
-            if err == "QUERY_LIMIT_EXCEEDED" and attempt < 2:
-                await asyncio.sleep(1.0 + attempt)
-                continue
+            if not isinstance(data, dict):
+                raise _err(400, "invalid_webhook", "The portal did not answer like Bitrix24 REST — check the webhook address")
+            err = data.get("error")
+            if err == "QUERY_LIMIT_EXCEEDED":
+                if attempt < 2:
+                    await asyncio.sleep(1.0 + attempt)
+                    continue
+                break
+            if r.status_code >= 500:
+                raise _err(502, "unavailable", f"Bitrix24 is unavailable (HTTP {r.status_code})")
             if err or r.status_code >= 400:
-                desc = (data.get("error_description") if isinstance(data, dict) else None) or err or r.text[:200]
+                desc = data.get("error_description") or err or r.text[:200]
                 if r.status_code == 401 or err in ("INVALID_CREDENTIALS", "NO_AUTH_FOUND", "expired_token"):
                     raise _err(400, "invalid_webhook", f"Bitrix24 rejected the webhook: {desc}")
                 if err == "insufficient_scope" or r.status_code == 403:
@@ -119,20 +162,23 @@ async def _call(user_id: int, method: str, params: dict | None = None) -> dict:
 
 
 def _normalize(url: str) -> str:
-    url = (url or "").strip()
-    # people paste the full sample call too: .../rest/1/abc/profile.json → .../rest/1/abc/
-    url = re.sub(r"/[a-z0-9_.]+\.json.*$", "/", url, flags=re.I)
-    if not url.endswith("/"):
-        url += "/"
-    if not _WEBHOOK_RE.match(url):
-        raise _err(
-            400, "invalid_webhook", "This doesn't look like a Bitrix24 webhook URL. Expected https://<portal>/rest/<id>/<token>/"
-        )
-    return url
+    """Canonical webhook URL (same rules as the request schema), or 400 invalid_webhook."""
+    try:
+        return parse_webhook(url)
+    except UnsafeUrl as e:
+        raise IntegrationError(400, f"{ID}_invalid_webhook", e.message, field="webhook_url") from None
+
+
+def _check_id(value: Any, what: str = "id") -> str:
+    s = str(value).strip()
+    if isinstance(value, bool) or not ID_RE.match(s):
+        raise _err(400, "invalid_request", f"{what} must be a positive number")
+    return s
 
 
 async def connect(user_id: int, webhook_url: str) -> dict:
     url = _normalize(webhook_url)
+    await _ensure_public(url, field="webhook_url")
     data = await _call_url(url, "profile")
     p = data.get("result") or {}
     name = " ".join(x for x in (p.get("NAME"), p.get("LAST_NAME")) if x) or p.get("EMAIL") or "Bitrix24 user"
@@ -141,6 +187,8 @@ async def connect(user_id: int, webhook_url: str) -> dict:
     try:
         await _call_url(url, "crm.deal.list", {"select": ["ID"], "start": 0})
     except IntegrationError as e:
+        if e.code in (f"{ID}_unavailable", f"{ID}_rate_limited"):
+            raise
         raise _err(400, "crm_not_allowed", f"Connected, but the CRM is not available — tick the CRM permission on the webhook. ({e})")
     with SessionLocal() as db:
         row = db.scalar(select(BitrixConnection).where(BitrixConnection.user_id == user_id))
@@ -170,9 +218,9 @@ async def _statuses(user_id: int, entity_id: str) -> dict[str, str]:
     if key not in _dict_cache:
         try:
             data = await _call_url(base, "crm.status.list", {"filter": {"ENTITY_ID": entity_id}})
-            _dict_cache[key] = {s["STATUS_ID"]: s["NAME"] for s in data.get("result") or []}
         except IntegrationError:
-            _dict_cache[key] = {}
+            return {}  # not cached: a transient failure must not hide stage names until restart
+        _dict_cache[key] = {s["STATUS_ID"]: s["NAME"] for s in data.get("result") or []}
     return _dict_cache[key]
 
 
@@ -321,6 +369,7 @@ async def comments(user_id: int, entity: str, entity_id: str) -> list[dict]:
 
 
 async def get_deal(user_id: int, deal_id: str) -> dict:
+    deal_id = _check_id(deal_id, "deal_id")
     d = (await _call(user_id, "crm.deal.get", {"id": deal_id})).get("result")
     if not d:
         raise _err(404, "not_found", f"Deal {deal_id} not found")
@@ -330,6 +379,7 @@ async def get_deal(user_id: int, deal_id: str) -> dict:
 
 
 async def get_lead(user_id: int, lead_id: str) -> dict:
+    lead_id = _check_id(lead_id, "lead_id")
     d = (await _call(user_id, "crm.lead.get", {"id": lead_id})).get("result")
     if not d:
         raise _err(404, "not_found", f"Lead {lead_id} not found")
@@ -341,6 +391,7 @@ async def get_lead(user_id: int, lead_id: str) -> dict:
 async def add_comment(user_id: int, entity: str, entity_id: str, text: str) -> dict:
     if entity not in ("deal", "lead", "contact", "company"):
         raise _err(400, "invalid_request", "entity must be deal, lead, contact or company")
+    entity_id = _check_id(entity_id, "entity_id")
     data = await _call(user_id, "crm.timeline.comment.add",
                        {"fields": {"ENTITY_ID": int(entity_id), "ENTITY_TYPE": entity, "COMMENT": text}})
     return {"id": str(data.get("result"))}
@@ -423,6 +474,7 @@ async def update_deal(user_id: int, deal_id: str, fields: dict) -> dict:
     payload = {allowed[k]: v for k, v in (fields or {}).items() if k in allowed and v not in (None, "")}
     if not payload:
         raise _err(400, "invalid_request", f"Nothing to update; allowed fields: {', '.join(allowed)}")
+    deal_id = _check_id(deal_id, "deal_id")
     await _call(user_id, "crm.deal.update", {"id": deal_id, "fields": payload})
     return {"id": str(deal_id), "updated": list(payload)}
 

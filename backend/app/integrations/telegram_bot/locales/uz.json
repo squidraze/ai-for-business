@@ -1,0 +1,42 @@
+{
+  "commands": {
+    "start": "Boshlash va forBusiness'ga ulash",
+    "help": "Bot nima qiladi",
+    "status": "Ulanish holati",
+    "language": "Tilni o'zgartirish"
+  },
+  "start": {
+    "linked": "Tayyor! Telegram'ingiz forBusiness'ga ulandi.",
+    "how_to": "Endi meni biznes chatlaringizga ulang:\n1. Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limini oching.\n2. @{bot_username} ni qo'shing.\n3. Xabarlarga javob berishga ruxsat bering.\n\nMen mijozlaringizga o'zim hech narsa yubormayman: har bir javob faqat siz forBusiness ilovasida tasdiqlaganingizdan keyin yuboriladi.",
+    "invalid_token": "Bu havola yaroqsiz yoki muddati o'tgan. forBusiness ilovasini oching, Konnektorlar → Telegram bo'limiga kiring va yangisini olish uchun «Ulash» tugmasini bosing.",
+    "no_token": "Salom! Men forBusiness yordamchi botiman. Boshlash uchun forBusiness ilovasini oching, Konnektorlar → Telegram bo'limiga kiring va «Ulash» tugmasini bosing.",
+    "manage": "Bu chat forBusiness orqali yuritiladi. Uni o'qish va javoblarni tasdiqlash uchun ilovani oching."
+  },
+  "help": {
+    "text": "Men Telegram biznes chatlaringizni forBusiness ilovasiga ulayman: u yerda AI yordamchi ularni o'qiydi va javob tayyorlaydi. Ilovada siz tasdiqlamaguningizcha hech narsa yuborilmaydi.\n\n/status — ulanish holati\n/language — tilni o'zgartirish\n/help — ushbu yordam"
+  },
+  "status": {
+    "not_linked": "Hali forBusiness'ga ulanmagan. Ilovani oching → Konnektorlar → Telegram va «Ulash» tugmasini bosing.",
+    "linked": "forBusiness'ga ulangan, lekin men hali biznes chatlaringizga ulanmaganman. Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limini oching va @{bot_username} ni qo'shing.",
+    "connected": "Ulangan: shaxsiy chatlaringizdagi yangi xabarlarni ko'raman.",
+    "disabled": "Biznes ulanish o'chirilgan. Uni Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limida qayta yoqing.",
+    "can_reply": "Javoblar: ruxsat berilgan (faqat ilovada siz tasdiqlaganingizdan keyin).",
+    "no_reply": "Javoblar: ruxsat yo'q. Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limida menga javob berishga ruxsat bering."
+  },
+  "language": {
+    "choose": "Tilni tanlang:",
+    "saved": "Til: o'zbekcha."
+  },
+  "connection": {
+    "connected": "Biznes chatlaringizga ulandim. Endi forBusiness yordamchisi mijozlaringizdan kelgan yangi xabarlarni ko'radi. Ilovada siz tasdiqlamaguningizcha hech narsa yuborilmaydi.",
+    "no_reply_right": "Ulandim, lekin javob berishga ruxsatim yo'q. Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limida javob berish ruxsatini yoqing, aks holda ilovada chatlarni faqat o'qish mumkin bo'ladi.",
+    "disabled": "Meni biznes chatlaringizdan uzishdi, yangi xabarlar endi forBusiness'ga kelmaydi. Meni istalgan vaqtda Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limida qayta ulashingiz mumkin.",
+    "not_linked": "Men biznes chatlaringizga ulandim, lekin Telegram'ingiz hali forBusiness'ga ulanmagan. Ilovani oching → Konnektorlar → Telegram, «Ulash» tugmasini bosing va havolani shu yerda oching."
+  },
+  "disconnect": {
+    "done": "Telegram forBusiness'dan uzildi, saqlangan xabarlar o'chirildi. Chatlaringizni ko'rmasligim uchun meni Telegram Sozlamalari → Telegram Business → Chat-botlar bo'limidan ham o'chiring."
+  },
+  "fallback": {
+    "text": "Men forBusiness ilovasi bilan birga ishlayman. Nimalar qila olishimni bilish uchun /help yuboring."
+  }
+}

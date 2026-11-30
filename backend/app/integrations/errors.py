@@ -7,7 +7,7 @@ prefixed with the integration id: `telegram_not_connected`,
 message, which is also what the AI tools show the model.
 """
 
-from app.lib.errors import MESSAGES, ApiError
+from app.lib.errors import FIELD_MESSAGES, MESSAGES, ApiError
 
 
 class IntegrationError(ApiError):
@@ -31,6 +31,15 @@ class NotConnected(IntegrationError):
 def register_messages(messages: dict[str, str]) -> None:
     """Default English messages for an integration's error codes (added to app.lib.errors.MESSAGES)."""
     MESSAGES.update(messages)
+
+
+def register_field_messages(messages: dict[str, str]) -> None:
+    """Default English messages for field-level validation codes (the 422 `fields` map).
+
+    Raise them from pydantic validators as `PydanticCustomError("<code>", "<message>")`;
+    prefix integration-specific codes with the integration id (`retailcrm_invalid_url`).
+    Generic ones (`required`, `invalid`, `too_long`…) are shared by everybody."""
+    FIELD_MESSAGES.update(messages)
 
 
 def common_messages(integration_id: str, title: str) -> dict[str, str]:

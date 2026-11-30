@@ -115,11 +115,11 @@ mobile/src/
 
 ### Текущее состояние
 
-Telegram, Gmail и Bitrix24 уже перенесены на новую схему: бэкенд —
-`backend/app/integrations/{telegram,gmail,bitrix24}/`, мобилка —
-`mobile/src/features/connectors/integrations/{telegram,gmail,bitrix24}/`, чат —
-`mobile/src/features/chat/`. Старых `backend/app/connectors/` и
-`mobile/src/webchat/` и `mobile/src/components/ui.tsx` больше нет.
+Интеграции на этой схеме: Telegram, Gmail, Google Sheets, Bitrix24, RetailCRM,
+BILLZ, МойСклад, Eskiz SMS. Бэкенд — `backend/app/integrations/<name>/`, мобилка —
+`mobile/src/features/connectors/integrations/<name>/`, чат —
+`mobile/src/features/chat/`. Общие помощники Google OAuth — `backend/app/lib/google_oauth.py`.
+Старых `backend/app/connectors/` и `mobile/src/webchat/` и `mobile/src/components/ui.tsx` больше нет.
 
 ## Состояния экрана: loading / error / empty / content
 
