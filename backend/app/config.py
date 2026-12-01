@@ -77,6 +77,8 @@ class Settings(BaseSettings):
         return 0 if v in ("", None) else v
 
     @field_validator(
+        "SMTP_HOST",
+        "SMTP_FROM_NAME",
         "SMTP_PORT",
         "EMAIL_CODE_TTL_MINUTES",
         "EMAIL_CODE_RESEND_SECONDS",

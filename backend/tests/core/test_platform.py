@@ -199,3 +199,13 @@ async def test_504_carries_cors_headers(api, monkeypatch):
         main.app.middleware_stack = None
     assert r.status_code == 504 and r.json()["detail"]["code"] == "request_timeout"
     assert r.headers.get("access-control-allow-origin") == "*"
+
+
+def test_empty_smtp_host_and_port_in_env_fall_back_to_defaults(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("SMTP_PORT", "")
+    monkeypatch.setenv("SMTP_FROM_NAME", "")
+    s = Settings()
+    assert s.SMTP_HOST == "smtp.gmail.com" and s.SMTP_PORT == 587 and s.SMTP_FROM_NAME == "forBusiness"
